@@ -15,50 +15,154 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { AUTH_CHANGED_EVENT, signedInHint } from "@/lib/signed-in-hint";
 
 const HINT_KEY = "txq_admin";
+const CLERK_SYNC_KEY = "txq_admin_clerk_checked";
+
+/** Fired when this tab's Studio admin status changes (e.g. synced from Clerk). */
+export const ADMIN_CHANGED_EVENT = "txq:admin-changed";
 
 let adminCache: boolean | null = null;
 let adminPromise: Promise<boolean> | null = null;
 
-function checkAdmin(): Promise<boolean> {
-  if (adminCache !== null) return Promise.resolve(adminCache);
-  if (typeof window === "undefined") return Promise.resolve(false);
+/** Mark this browser as holding an active Studio session and notify listeners. */
+export function markAdminSessionActive(): void {
+  adminCache = true;
+  adminPromise = Promise.resolve(true);
+  if (typeof window === "undefined") return;
   try {
-    if (!window.localStorage.getItem(HINT_KEY)) return Promise.resolve(false);
+    window.localStorage.setItem(HINT_KEY, "1");
+    window.sessionStorage.removeItem(CLERK_SYNC_KEY);
   } catch {
-    return Promise.resolve(false);
+    /* ignore */
   }
-  adminPromise ??= fetch("/api/admin/me", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : { admin: false }))
-    .then((d: { admin?: boolean }) => {
-      adminCache = !!d.admin;
-      if (!adminCache) {
+  window.dispatchEvent(new Event(ADMIN_CHANGED_EVENT));
+}
+
+/**
+ * Clear local admin hints on sign-out. Pass `suppressAutoSync: true` when
+ * signing out of Studio alone (so an active Clerk session does not immediately
+ * re-mint a Studio cookie in the same tab).
+ */
+export function clearAdminHints(opts?: { suppressAutoSync?: boolean }): void {
+  adminCache = false;
+  adminPromise = null;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(HINT_KEY);
+    if (opts?.suppressAutoSync) window.sessionStorage.setItem(CLERK_SYNC_KEY, "0");
+    else window.sessionStorage.removeItem(CLERK_SYNC_KEY);
+  } catch {
+    /* ignore */
+  }
+  window.dispatchEvent(new Event(ADMIN_CHANGED_EVENT));
+}
+
+async function probeAdminSession(): Promise<boolean> {
+  let hasHint = false;
+  try {
+    hasHint = Boolean(window.localStorage.getItem(HINT_KEY));
+  } catch {
+    hasHint = false;
+  }
+
+  if (hasHint) {
+    try {
+      const r = await fetch("/api/admin/me", { cache: "no-store" });
+      const d = (r.ok ? await r.json() : { admin: false }) as { admin?: boolean };
+      if (d.admin) {
+        adminCache = true;
+        return true;
+      }
+    } catch {
+      /* fall through */
+    }
+    try {
+      window.localStorage.removeItem(HINT_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // Signed in through Clerk? Once per tab session, ask the server if this
+  // verified account is on ADMIN_EMAILS and mint the Studio session cookie.
+  // Regular logged-out visitors skip this completely (zero requests).
+  if (signedInHint()) {
+    let alreadyDeclined = false;
+    try {
+      alreadyDeclined = window.sessionStorage.getItem(CLERK_SYNC_KEY) === "0";
+    } catch {
+      alreadyDeclined = false;
+    }
+    if (!alreadyDeclined) {
+      try {
+        const r = await fetch("/api/login/clerk", { method: "POST", cache: "no-store" });
+        const d = (r.ok ? await r.json() : { admin: false }) as { admin?: boolean };
+        if (d.admin) {
+          markAdminSessionActive();
+          return true;
+        }
         try {
-          window.localStorage.removeItem(HINT_KEY);
+          window.sessionStorage.setItem(CLERK_SYNC_KEY, "0");
         } catch {
           /* ignore */
         }
+      } catch {
+        /* ignore */
       }
-      return adminCache;
-    })
-    .catch(() => (adminCache = false));
+    }
+  }
+
+  adminCache = false;
+  return false;
+}
+
+function checkAdmin(): Promise<boolean> {
+  if (adminCache === true) return Promise.resolve(true);
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (adminCache === false) return Promise.resolve(false);
+  adminPromise ??= probeAdminSession();
   return adminPromise;
 }
 
 /**
  * Subscribe to admin status on the PUBLIC site. Returns false for visitors;
- * true once the /api/admin/me probe confirms a signed-in operator. Shares the
- * same module-level cache + localStorage hint as the image editor, so it costs
- * a visitor nothing.
+ * true once /api/admin/me (or an allowlisted Clerk account via POST
+ * /api/login/clerk) confirms a signed-in operator. Shares one module-level
+ * cache so it costs logged-out visitors nothing.
  */
 export function useIsAdmin(): boolean {
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
     let alive = true;
-    checkAdmin().then((ok) => alive && setAdmin(ok));
+    const sync = () => {
+      checkAdmin().then((ok) => {
+        if (alive) setAdmin(ok);
+      });
+    };
+    const onAdminChange = () => {
+      if (alive) setAdmin(adminCache === true);
+    };
+    const onAuthChange = () => {
+      if (adminCache === true) return;
+      if (!signedInHint()) return;
+      try {
+        window.sessionStorage.removeItem(CLERK_SYNC_KEY);
+      } catch {
+        /* ignore */
+      }
+      adminCache = null;
+      adminPromise = null;
+      sync();
+    };
+    sync();
+    window.addEventListener(ADMIN_CHANGED_EVENT, onAdminChange);
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChange);
     return () => {
       alive = false;
+      window.removeEventListener(ADMIN_CHANGED_EVENT, onAdminChange);
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChange);
     };
   }, []);
   return admin;
@@ -67,11 +171,7 @@ export function useIsAdmin(): boolean {
 /** Mounted on /admin — marks this browser so the public site offers editing. */
 export function AdminHint() {
   useEffect(() => {
-    try {
-      window.localStorage.setItem(HINT_KEY, "1");
-    } catch {
-      /* ignore */
-    }
+    markAdminSessionActive();
   }, []);
   return null;
 }
@@ -110,16 +210,8 @@ export type EditableImageMeta = {
  * For the admin: a "Frame" chip → anchor/replace dialog.
  */
 export function EditOverlay({ image, editHref = "/admin", label }: { image: EditableImageMeta; editHref?: string; label?: string }) {
-  const [admin, setAdmin] = useState(false);
+  const admin = useIsAdmin();
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    checkAdmin().then((ok) => alive && setAdmin(ok));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   if (!admin) return null;
 
