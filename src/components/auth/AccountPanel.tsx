@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SignIn, SignUp, useClerk, useUser } from "@clerk/nextjs";
 import { announceAuthChanged } from "@/lib/signed-in-hint";
+import { clearAdminHints } from "@/components/EditMode";
 import "./auth.css";
 
 export type AuthLang = "en" | "es";
@@ -147,10 +148,11 @@ function Panel({
         onClick={async () => {
           setBusy(true);
           try {
-            window.localStorage.removeItem("txq_admin");
+            await fetch("/api/admin/signout", { method: "POST" });
           } catch {
             /* ignore */
           }
+          clearAdminHints();
           await clerk.signOut({ redirectUrl: lang === "es" ? "/es" : "/" });
         }}
       >

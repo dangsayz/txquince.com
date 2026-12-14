@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { site } from "@/content/site";
-import { useIsAdmin } from "@/components/EditMode";
+import { clearAdminHints, useIsAdmin } from "@/components/EditMode";
 import { ContactButtons } from "@/components/ContactButtons";
 import { useSite } from "./state";
 import "./footer-admin.css";
@@ -115,11 +115,7 @@ export function useAdminLogout() {
     } catch {
       /* cookies are already cleared server-side */
     }
-    try {
-      window.localStorage.removeItem("txq_admin");
-    } catch {
-      /* ignore */
-    }
+    clearAdminHints({ suppressAutoSync: true });
     window.location.assign(es ? "/es" : "/");
   }
   return { busy, logOut };

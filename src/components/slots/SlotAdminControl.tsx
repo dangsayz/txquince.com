@@ -17,6 +17,7 @@
  *     visitors never download it.
  */
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import { ADMIN_CHANGED_EVENT } from "@/components/EditMode";
 import { CLIP_FOR_IMAGE_SLOT } from "@/lib/home-clip-shared";
 
 const HINT_KEY = "txq_admin";
@@ -46,9 +47,18 @@ export function SlotAdminControl({ slot }: { slot: string }) {
 
   useEffect(() => {
     let alive = true;
-    isAdmin().then((ok) => alive && setAdmin(ok));
+    const run = () => {
+      isAdmin().then((ok) => alive && setAdmin(ok));
+    };
+    const onAdminChange = () => {
+      probe = null;
+      run();
+    };
+    run();
+    window.addEventListener(ADMIN_CHANGED_EVENT, onAdminChange);
     return () => {
       alive = false;
+      window.removeEventListener(ADMIN_CHANGED_EVENT, onAdminChange);
     };
   }, []);
 

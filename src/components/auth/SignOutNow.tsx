@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useClerk } from "@clerk/nextjs";
+import { clearAdminHints } from "@/components/EditMode";
 
 export function SignOutNow({ enabled, to }: { enabled: boolean; to: string }) {
   if (!enabled) return <Go to={to} />;
@@ -17,12 +18,19 @@ function Inner({ to }: { to: string }) {
   const clerk = useClerk();
   useEffect(() => {
     if (!clerk.loaded) return;
-    try {
-      window.localStorage.removeItem("txq_admin");
-    } catch {
-      /* ignore */
-    }
-    void clerk.signOut({ redirectUrl: to });
+    let alive = true;
+    (async () => {
+      try {
+        await fetch("/api/admin/signout", { method: "POST" });
+      } catch {
+        /* ignore */
+      }
+      clearAdminHints();
+      if (alive) await clerk.signOut({ redirectUrl: to });
+    })();
+    return () => {
+      alive = false;
+    };
   }, [clerk, clerk.loaded, to]);
   return <p role="status">Logging out…</p>;
 }

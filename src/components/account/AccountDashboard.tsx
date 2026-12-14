@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSignedInUser } from "@/lib/clerk-user";
+import { isAuthorizedAdminEmail } from "@/lib/admin-auth";
 import { getAccountBookings, getAccountTestPayments, withReceipts } from "@/lib/account-db";
 import type { AccountBooking, AccountPayment } from "@/lib/account";
 import { getPriceBook } from "@/lib/pricing";
@@ -10,6 +11,7 @@ import { PayButton } from "@/components/txq/PayButton";
 import { BalancePay } from "@/components/txq/BalancePay";
 import { ContactButtons } from "@/components/ContactButtons";
 import { TrustLine } from "@/components/TrustLine";
+import { AdminSessionSync } from "./AdminSessionSync";
 import { SupportForm } from "./SupportForm";
 import { PayMarks } from "./PayMarks";
 import { site } from "@/content/site";
@@ -26,8 +28,24 @@ const COPY = {
     index: "[Your account]",
     rail: {
       label: "Your account",
-      nav: { booking: "Your booking", start: "Book your date", payments: "Payments and receipts", answers: "Answers", help: "Help" },
+      nav: { studio: "Studio admin", booking: "Your booking", start: "Book your date", payments: "Payments and receipts", answers: "Answers", help: "Help" },
       need: "Need us?",
+    },
+    studio: {
+      bar: "TX Quince · Studio",
+      badge: "Admin",
+      title: "Studio admin",
+      lead: "Inquiries, bookings, payments and website controls. Only you see this — families never do.",
+      open: "Open Studio admin",
+      linksLabel: "Studio sections",
+      links: [
+        { label: "Today", next: "/admin" },
+        { label: "Inquiries", next: "/admin/inquiries" },
+        { label: "Bookings", next: "/admin/bookings" },
+        { label: "Payments", next: "/admin/payments" },
+        { label: "Reviews & comments", next: "/admin/reviews" },
+        { label: "Website & prices", next: "/admin/website" },
+      ],
     },
     booked: "We got your signed agreement. Your date is held while we check it. We email you within one day, and this page updates.",
     payments: "Payments and receipts",
@@ -124,8 +142,24 @@ const COPY = {
     index: "[Tu cuenta]",
     rail: {
       label: "Tu cuenta",
-      nav: { booking: "Tu reservación", start: "Aparta tu fecha", payments: "Pagos y recibos", answers: "Respuestas", help: "Ayuda" },
+      nav: { studio: "Panel de admin", booking: "Tu reservación", start: "Aparta tu fecha", payments: "Pagos y recibos", answers: "Respuestas", help: "Ayuda" },
       need: "¿Nos necesitas?",
+    },
+    studio: {
+      bar: "TX Quince · Studio",
+      badge: "Admin",
+      title: "Panel de admin",
+      lead: "Solicitudes, reservaciones, pagos y cambios del sitio. Solo tú ves esto — las familias nunca.",
+      open: "Abrir panel de admin",
+      linksLabel: "Secciones de Studio",
+      links: [
+        { label: "Hoy", next: "/admin" },
+        { label: "Solicitudes", next: "/admin/inquiries" },
+        { label: "Reservaciones", next: "/admin/bookings" },
+        { label: "Pagos", next: "/admin/payments" },
+        { label: "Reseñas y comentarios", next: "/admin/reviews" },
+        { label: "Sitio y precios", next: "/admin/website" },
+      ],
     },
     booked: "Recibimos tu contrato firmado. Tu fecha queda apartada mientras lo revisamos. Te escribimos en un día, y esta página se actualiza.",
     payments: "Pagos y recibos",
@@ -375,16 +409,28 @@ export async function AccountDashboard({ lang, justBooked = false }: { lang: Lan
   const self = ACCOUNT_PATH[lang];
   const user = await getSignedInUser();
   if (!user) redirect(`${lang === "es" ? "/es/entrar" : "/login"}?next=${encodeURIComponent(self)}`);
+  const isAdmin = user.verifiedEmails.some((e) => isAuthorizedAdminEmail(e));
   const [bookings, book, tests] = await Promise.all([
     getAccountBookings(user.verifiedEmails).then(withReceipts),
     getPriceBook(),
     getAccountTestPayments(user.verifiedEmails),
   ]);
-  return <AccountView lang={lang} displayName={user.displayName} email={user.verifiedEmails[0] ?? ""} bookings={bookings} book={book} tests={tests} justBooked={justBooked} />;
+  return (
+    <AccountView
+      lang={lang}
+      displayName={user.displayName}
+      email={user.verifiedEmails[0] ?? ""}
+      bookings={bookings}
+      book={book}
+      tests={tests}
+      justBooked={justBooked}
+      isAdmin={isAdmin}
+    />
+  );
 }
 
 /** The page itself, from plain data (so it can be rendered and checked without a session). */
-export function AccountView({ lang, displayName, email, bookings, book, tests = [], justBooked = false }: {
+export function AccountView({ lang, displayName, email, bookings, book, tests = [], justBooked = false, isAdmin = false }: {
   lang: Lang;
   displayName: string;
   email: string;
@@ -393,6 +439,8 @@ export function AccountView({ lang, displayName, email, bookings, book, tests = 
   /** The owner's $1 Studio tests (empty for every family). */
   tests?: AccountPayment[];
   justBooked?: boolean;
+  /** True only when the server confirmed a verified email on ADMIN_EMAILS. */
+  isAdmin?: boolean;
 }) {
   const c = COPY[lang];
   const open = bookings.filter((b) => b.state !== "closed");
@@ -408,11 +456,13 @@ export function AccountView({ lang, displayName, email, bookings, book, tests = 
   ];
   const siteFaq = fillDeep(SITE_COPY[lang].faq.items, book);
   const faqs = [...c.extraFaq, ...ACCOUNT_FAQ_PICKS.map((i) => siteFaq[i]).filter(Boolean)];
+  const studioHref = (next: string) => `/api/login/clerk?next=${encodeURIComponent(next)}`;
 
   return (
     <div className="tq-wrap" lang={lang}>
       {/* A family with a booking has its own money action here; the "Reserve your date" dock would cover it. */}
       <HideDock />
+      {isAdmin ? <AdminSessionSync /> : null}
       <header className="tq-pg-mast" aria-labelledby="acct-title">
         <p className="tq-pg-mast__index tq-mono">{c.index}</p>
         <div className="tq-pg-mast__body">
@@ -425,6 +475,7 @@ export function AccountView({ lang, displayName, email, bookings, book, tests = 
         <aside className="acct-rail" aria-label={c.rail.label}>
           <nav aria-label={c.rail.label}>
             <ul className="acct-rail__nav">
+              {isAdmin && <li><a href="#acct-studio">{c.rail.nav.studio}</a></li>}
               <li><a href="#acct-top">{open.length ? c.rail.nav.booking : c.rail.nav.start}</a></li>
               {paid.length > 0 && <li><a href="#acct-payments">{c.rail.nav.payments}</a></li>}
               <li><a href="#acct-answers">{c.rail.nav.answers}</a></li>
@@ -443,6 +494,37 @@ export function AccountView({ lang, displayName, email, bookings, book, tests = 
         </aside>
 
         <div className="acct__main" id="acct-top">
+        {isAdmin && (
+          <section id="acct-studio" className="acct__section" aria-labelledby="acct-studio-title">
+            <div className="acct-panel">
+              <p className="acct-studio__bar tq-mono">
+                <span>{c.studio.bar}</span>
+                <span className="acct-studio__badge">{c.studio.badge}</span>
+              </p>
+              <div className="acct-studio__body">
+                <div className="acct-studio__head">
+                  <div className="acct-studio__copy">
+                    <h2 id="acct-studio-title" className="acct-studio__title">{c.studio.title}</h2>
+                    <p className="acct-studio__lead">{c.studio.lead}</p>
+                  </div>
+                  <a href={studioHref("/admin")} className="tq-btn tq-btn--lg acct-studio__open" rel="nofollow">
+                    {c.studio.open} <span className="tq-arrow" aria-hidden>→</span>
+                  </a>
+                </div>
+                <ul className="acct-studio__links" aria-label={c.studio.linksLabel}>
+                  {c.studio.links.map((item) => (
+                    <li key={item.next}>
+                      <a href={studioHref(item.next)} rel="nofollow">
+                        <span>{item.label}</span>
+                        <span className="tq-arrow" aria-hidden>→</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+        )}
         {justBooked && open.length > 0 && (
           <p className="acct-flash" role="status">{c.booked}</p>
         )}

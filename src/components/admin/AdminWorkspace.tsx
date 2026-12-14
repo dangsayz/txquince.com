@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MenuIcon, WebsiteIcon, type WebsiteIconName } from "@/components/admin/StudioIcons";
 import { NotificationBell } from "@/components/admin/NotificationBell";
+import { clearAdminHints } from "@/components/EditMode";
 
 const mainLinks = [
   { href: "/admin", label: "Today" },
@@ -93,11 +94,7 @@ export function AdminWorkspace({ children }: { children: ReactNode }) {
       // drop the "this browser is an admin" hint, then land on the homepage.
       const response = await fetch("/api/admin/signout", { method: "POST" });
       if (!response.ok) throw new Error("Sign out failed");
-      try {
-        window.localStorage.removeItem("txq_admin");
-      } catch {
-        /* ignore */
-      }
+      clearAdminHints({ suppressAutoSync: true });
       // Full navigation so no signed-in state survives in memory.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a hard reload is the point here
       window.location.assign("/");
