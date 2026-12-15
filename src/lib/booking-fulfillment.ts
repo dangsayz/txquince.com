@@ -94,6 +94,17 @@ export async function fulfillCheckoutSession(
     if (planErr) console.error("[booking] plan status update failed:", planErr.message);
   }
 
+  // A deposit link sent from an inquiry: mark that inquiry Won once paid.
+  const inquiryId = session.metadata?.inquiry_id;
+  if (inquiryId && record.status === "paid") {
+    const { error: inqErr } = await db
+      .from("inquiries")
+      .update({ status: "won" })
+      .eq("id", inquiryId)
+      .neq("status", "won");
+    if (inqErr) console.error("[booking] inquiry won update failed:", inqErr.message);
+  }
+
   // Already emailed (webhook retry) — stop here.
   if (booking.confirmation_sent_at) return;
 

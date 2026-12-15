@@ -1,26 +1,49 @@
 import { notFound } from "next/navigation";
-import { getInquiries, getInquiryActivity } from "@/lib/clients-db";
+import { getBookings, getInquiries, getInquiryActivity } from "@/lib/clients-db";
 import { InquiryRecord } from "@/components/admin/InquiryRecord";
+import type { LinkedInquiryBooking } from "@/components/admin/InquiryDepositLink";
 import { requireAdminPage } from "@/lib/require-admin";
 import { summarizeAttribution } from "@/lib/attribution";
 import { getJourney, type Journey } from "@/lib/inquiry-journey";
-import { getSiteUrl } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
 export default async function InquiryDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage("/admin/inquiries"); // server-side gate; middleware is not enough
-  const [{ id }, inquiries, activity] = await Promise.all([params, getInquiries(), getInquiryActivity()]);
+  const [{ id }, inquiries, activity, bookings] = await Promise.all([
+    params,
+    getInquiries(),
+    getInquiryActivity(),
+    getBookings(),
+  ]);
   const inquiry = inquiries.find((row) => row.id === id);
   if (!inquiry) notFound();
   const origin = summarizeAttribution(inquiry.attribution);
   const journey = await getJourney(inquiry.attribution?.vid, inquiry.created_at);
+
+  const match = bookings.find(
+    (b) => (b.metadata as Record<string, unknown> | null)?.inquiry_id === inquiry.id && b.status !== "cancelled",
+  );
+  const matchMeta = (match?.metadata ?? {}) as Record<string, unknown>;
+  const checkout = matchMeta.checkout as { url?: string; expiresAt?: string } | undefined;
+  const linkedBooking: LinkedInquiryBooking | null = match
+    ? {
+        id: match.id,
+        status: match.status,
+        eventDate: match.event_date,
+        depositCents: match.deposit_amount_cents,
+        totalUsd: typeof matchMeta.total_usd === "number" ? matchMeta.total_usd : null,
+        checkoutUrl: typeof checkout?.url === "string" ? checkout.url : null,
+        checkoutExpiresAt: typeof checkout?.expiresAt === "string" ? checkout.expiresAt : null,
+      }
+    : null;
+
   return (
     <InquiryRecord
       inquiry={inquiry}
       activity={activity.filter((row) => row.inquiry_id === id)}
       now={new Date()}
-      siteUrl={getSiteUrl()}
+      linkedBooking={linkedBooking}
       originPanel={<OriginPanel origin={origin} journey={journey} linkTag={inquiry.attribution?.src ?? inquiry.attribution?.ref ?? null} />}
     />
   );

@@ -4,12 +4,10 @@ import type { InquiryActivityRow, InquiryRow } from "@/lib/clients-db";
 import { formatEventDate, packageLabel } from "@/lib/booking";
 import { InquiryActions } from "@/components/InquiryActions";
 import { InquiryActivityPanel } from "@/components/admin/InquiryActivityPanel";
-import { InquiryBookLink } from "@/components/admin/InquiryBookLink";
+import { InquiryDepositLink, type LinkedInquiryBooking } from "@/components/admin/InquiryDepositLink";
 import { countdownLabel, dallasDateTime, daysUntil, formatPhone, hoursSince, phoneDigits, waitLabel } from "@/lib/inquiry-time";
 import { venues } from "@/content/venues";
 import { callScript, parsePickedRequest, scriptBookends, scriptLangFor, startTimeCheck } from "@/lib/inquiry-message";
-import { tierIdFromPackageName } from "@/lib/inquiry-book-link";
-import { site } from "@/content/site";
 
 /**
  * InquiryRecord — one family's inquiry, laid out for the owner on a phone
@@ -43,17 +41,23 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
+function parseUsd(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+}
+
 export function InquiryRecord({
   inquiry,
   activity,
   now,
-  siteUrl = site.url,
+  linkedBooking = null,
   originPanel,
 }: {
   inquiry: InquiryRow;
   activity: InquiryActivityRow[];
   now: Date;
-  siteUrl?: string;
+  linkedBooking?: LinkedInquiryBooking | null;
   /** The route's "Where they came from" panel (attribution + page path); replaces the simple list. */
   originPanel?: ReactNode;
 }) {
@@ -193,16 +197,19 @@ export function InquiryRecord({
         ) : null}
       </section>
 
-      {canContact && inquiry.status !== "lost" ? (
-        <InquiryBookLink
+      {inquiry.status !== "lost" ? (
+        <InquiryDepositLink
           inquiryId={inquiry.id}
           firstName={name}
-          eventLabelEn={eventLabel}
-          eventLabelEs={eventLabelEs}
-          phoneDigits={digits}
-          siteUrl={siteUrl}
+          defaultEventDate={inquiry.event_date ? inquiry.event_date.slice(0, 10) : ""}
+          defaultDepositUsd={parseUsd(picked?.deposit) ?? (parseUsd(picked?.total) ? Math.round(parseUsd(picked?.total)! * 0.25) : 500)}
+          defaultTotalUsd={parseUsd(picked?.total)}
+          defaultPackageName={picked?.packageName || serviceLabel || null}
           defaultLang={scriptLang}
-          defaultTier={tierIdFromPackageName(picked?.packageName)}
+          phoneDigits={digits}
+          unsubscribed={Boolean(inquiry.unsubscribed_at)}
+          linkedBooking={linkedBooking}
+          nowMs={now.getTime()}
         />
       ) : null}
 

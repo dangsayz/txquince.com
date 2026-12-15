@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { ConfirmationPage } from "@/components/ConfirmationPage";
 import {
+  retrievePaymentDetails,
   retrieveStripeCheckoutSession,
   isStripeConfigured,
 } from "@/lib/stripe";
+import { BNPL_INFO, isBnplProvider, type BnplProvider } from "@/lib/account";
 import { formatEventDate, formatMoney } from "@/lib/booking";
 import { reservationConfirmation } from "@/lib/reservation-confirmation";
 
@@ -27,6 +29,8 @@ export default async function ReserveSuccessPage({
   let depositLabel: string | null = null;
   let paid = false;
   let checkoutFound = false;
+  let bnplProvider: BnplProvider | null = null;
+  let receiptUrl: string | null = null;
 
   if (session_id && isStripeConfigured()) {
     try {
@@ -38,12 +42,18 @@ export default async function ReserveSuccessPage({
       }
       const rawDate = session.metadata?.event_date;
       if (rawDate) eventDate = formatEventDate(rawDate);
+      if (paid && session.payment_intent) {
+        const details = await retrievePaymentDetails(session.payment_intent);
+        receiptUrl = details.receiptUrl;
+        if (isBnplProvider(details.provider)) bnplProvider = details.provider;
+      }
     } catch {
       // Fall back to the generic confirmation below.
     }
   }
 
   const confirmation = reservationConfirmation({ paid, checkoutFound, eventDate, depositLabel });
+  const bnpl = bnplProvider ? BNPL_INFO[bnplProvider] : null;
 
   return (
     <ConfirmationPage
@@ -55,6 +65,22 @@ export default async function ReserveSuccessPage({
       contactLabel="Questions about your reservation? Write us at"
     >
       <p>{confirmation.message}</p>
+      {bnpl ? (
+        <p style={{ marginTop: 16 }}>
+          <strong>Paid with {bnpl.name}:</strong> TX Quince received your full deposit and your date is locked in. Your split payments, installment due dates, and any billing questions are managed directly by {bnpl.name} (not TX Quince) —{" "}
+          <a href={bnpl.helpUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", textUnderlineOffset: 4 }}>
+            {bnpl.name} support ↗
+          </a>
+          .
+        </p>
+      ) : null}
+      {receiptUrl ? (
+        <p style={{ marginTop: 12 }}>
+          <a href={receiptUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", textUnderlineOffset: 4 }}>
+            View your Stripe receipt ↗
+          </a>
+        </p>
+      ) : null}
     </ConfirmationPage>
   );
 }
