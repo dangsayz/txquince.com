@@ -1,19 +1,18 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSite } from "@/components/txq/state";
 import { usePriceBook } from "@/components/PriceBookProvider";
-import { TIERS, money, tierBullets, tierNameL } from "@/components/txq/data";
+import { TIERS, money, tierNameL } from "@/components/txq/data";
 import {
-  fmtHours,
   momentsDateAllowed,
   quoteCommission,
   type PublicTierId,
 } from "@/lib/commission";
 import { balanceDueYmd } from "@/lib/account";
-import { CONTACT_EVENT, whatsappHref } from "@/lib/contact";
-import { trackEvent } from "@/components/Tracker";
 import "./payment-plan-shop.css";
+
+const DISMISS_KEY = "txq_pay_nudge_collapsed";
 
 function moneyCents(usdAmount: number) {
   return usdAmount.toLocaleString("en-US", {
@@ -45,119 +44,141 @@ function todayYmd(): string {
 
 const COPY = {
   en: {
-    eyebrow: "Payment plans · Instant booking",
-    title: "Lock in her date today. Split the deposit in 4.",
-    sub: (pct: number) =>
-      `Reserve online in under a minute with ${pct}% down — or split that deposit into 4 interest-free payments with Afterpay, Klarna, or Affirm. Instant Stripe receipt & balance dashboard included.`,
-    step1: "1. Choose her package",
-    popular: "Most chosen",
-    hours: (h: string) => (h === "1" ? "1 hr" : `${h} hrs`),
-    depositToday: (amt: string) => `${amt} deposit today`,
-    splitShort: (q: string) => `or 4 × ${q} with Afterpay / Klarna`,
-    t1Kicker: "Today · Lock the date",
-    t1Desc: (pct: number, q: string) =>
-      `${pct}% deposit — or 4 interest-free payments of ${q} every 2 weeks via Afterpay, Klarna, or Affirm.`,
-    t2Kicker: "Remaining balance",
-    t2Desc: (days: number) =>
-      `Due ${days} days before her quinceañera. Pay in full or partial payments anytime online.`,
-    t3Kicker: "Right after checkout",
-    t3Title: "Receipt & dashboard",
-    t3Desc:
-      "Date locked immediately, official Stripe receipt emailed, and every payment tracked on your private booking page.",
-    securedNote: "Secured by Stripe · Instant receipt",
-    bagTitle: "2. Lock in her date",
+    ribbonText: (pct: number) => `Split your ${pct}% deposit in 4 interest-free payments`,
+    ribbonBtn: "Quick pay →",
+    pillLabel: "Pay in 4 · Klarna · Afterpay",
+    pillAria: "Open quick deposit payment options",
+    closeAria: "Collapse payment options",
+    nudgeEyebrow: "Flexible payments",
+    nudgeTitle: "Want to pay with Klarna or Afterpay today?",
+    nudgeBody: (pct: number) =>
+      `Lock in her date with ${pct}% down — or 4 interest-free payments. Instant Stripe receipt included.`,
+    nudgeCta: "Quick pay deposit →",
+    cardEyebrow: "Quick deposit",
+    cardTitle: "Lock in her date in 30 seconds",
+    pkgLabel: "Package",
+    todayLabel: (pct: number) => `Today (${pct}% deposit)`,
+    splitNote: (q: string, bal: string, due: string | null, days: number) =>
+      `Or 4 × ${q} w/ Klarna, Afterpay or Affirm · Rest (${bal}) due ${due ?? `${days} days before`}`,
     dateLabel: "Quinceañera date",
-    availOpen: "Date available",
-    availTaken: "Date already booked — pick another",
+    availOpen: "Available",
+    availTaken: "Date booked",
     availMoments: (days: number) =>
-      `Just the Moments books Saturdays within ${days} days — pick The Solo, Duo, or Trio`,
-    nameLabel: "Your full name",
+      `Just the Moments books Saturdays within ${days} days`,
+    nameLabel: "Full name",
     namePlaceholder: "Maria Garcia",
-    emailLabel: "Email (for your instant receipt)",
+    emailLabel: "Email (for receipt)",
     emailPlaceholder: "maria@email.com",
-    phoneLabel: "Mobile number",
+    phoneLabel: "Mobile",
     phonePlaceholder: "(214) 555-0199",
-    summaryBalance: (days: number, dueDate: string | null) =>
-      dueDate ? `Remaining balance (due ${dueDate})` : `Remaining balance (${days} days before)`,
-    summaryDue: (pct: number) => `Due today (${pct}% deposit)`,
-    bnplLine: (q: string) =>
-      `Or split today’s deposit into 4 interest-free payments of ${q} with Afterpay, Klarna, or Affirm at checkout.`,
     terms: (days: number) =>
-      `I agree to the TX Quince booking terms: the deposit locks in my date and is non-refundable; the remaining balance is due ${days} days before the event.`,
-    cta: (amt: string) => `Lock in date — Pay ${amt}`,
-    ctaBusy: "Opening secure checkout…",
-    foot: "Apple Pay, Card, Afterpay, Klarna & Affirm accepted at checkout.",
-    waPrompt: "Have a question first? Chat on WhatsApp ↗",
-    errDate: "Pick her quinceañera date to check availability.",
-    errTaken: "That date is already booked — please pick another date.",
+      `Deposit locks my date & is non-refundable; remaining balance due ${days} days before.`,
+    cta: (amt: string) => `Pay ${amt} deposit →`,
+    ctaBusy: "Opening checkout…",
+    foot: "Apple Pay, Card, Klarna, Afterpay & Affirm · Instant receipt & dashboard.",
+    fullFormLink: "Need custom hours or add-ons? Full booking form ↓",
+    errDate: "Pick her quinceañera date.",
+    errTaken: "That date is booked — pick another.",
     errName: "Enter your full name.",
-    errEmail: "Enter a valid email address so we can send your receipt.",
+    errEmail: "Enter a valid email for your receipt.",
     errPhone: "Enter a mobile number.",
-    errTerms: "Check the box to accept the booking terms.",
-    errNet: "Could not open secure checkout. Please try again.",
+    errTerms: "Accept the booking terms to continue.",
+    errNet: "Could not open checkout. Please try again.",
   },
   es: {
-    eyebrow: "Planes de pago · Reserva al instante",
-    title: "Aparta su fecha hoy. Divide el depósito en 4.",
-    sub: (pct: number) =>
-      `Reserva en línea en menos de un minuto con el ${pct}% de depósito — o divídelo en 4 pagos sin intereses con Afterpay, Klarna o Affirm. Incluye recibo inmediato de Stripe y tu panel de saldo.`,
-    step1: "1. Elige su paquete",
-    popular: "Más elegido",
-    hours: (h: string) => (h === "1" ? "1 hr" : `${h} hrs`),
-    depositToday: (amt: string) => `${amt} de depósito hoy`,
-    splitShort: (q: string) => `o 4 × ${q} con Afterpay / Klarna`,
-    t1Kicker: "Hoy · Aparta la fecha",
-    t1Desc: (pct: number, q: string) =>
-      `Depósito del ${pct}% — o 4 pagos sin intereses de ${q} cada 2 semanas con Afterpay, Klarna o Affirm.`,
-    t2Kicker: "Saldo restante",
-    t2Desc: (days: number) =>
-      `Se liquida ${days} días antes de los XV. Paga en abonos o completo cuando quieras en línea.`,
-    t3Kicker: "Al terminar el pago",
-    t3Title: "Recibo y panel",
-    t3Desc:
-      "Fecha apartada al instante, recibo oficial de Stripe por correo y cada pago registrado en tu página privada.",
-    securedNote: "Pago seguro con Stripe · Recibo al instante",
-    bagTitle: "2. Aparta su fecha",
-    dateLabel: "Fecha de la quinceañera",
-    availOpen: "Fecha disponible",
-    availTaken: "Fecha reservada — elige otra",
+    ribbonText: (pct: number) => `Divide tu depósito del ${pct}% en 4 pagos sin intereses`,
+    ribbonBtn: "Pago rápido →",
+    pillLabel: "Paga en 4 · Klarna · Afterpay",
+    pillAria: "Abrir opciones de pago rápido",
+    closeAria: "Minimizar opciones de pago",
+    nudgeEyebrow: "Pagos flexibles",
+    nudgeTitle: "¿Quieres pagar con Klarna o Afterpay hoy?",
+    nudgeBody: (pct: number) =>
+      `Aparta su fecha con ${pct}% — o 4 pagos sin intereses. Recibo inmediato de Stripe incluido.`,
+    nudgeCta: "Pagar depósito →",
+    cardEyebrow: "Depósito rápido",
+    cardTitle: "Aparta su fecha en 30 segundos",
+    pkgLabel: "Paquete",
+    todayLabel: (pct: number) => `Hoy (${pct}% depósito)`,
+    splitNote: (q: string, bal: string, due: string | null, days: number) =>
+      `O 4 × ${q} con Klarna, Afterpay o Affirm · Resto (${bal}) vence ${due ?? `${days} días antes`}`,
+    dateLabel: "Fecha de los XV",
+    availOpen: "Disponible",
+    availTaken: "Fecha reservada",
     availMoments: (days: number) =>
-      `Los Momentos reserva sábados dentro de ${days} días — elige El Solo, El Dúo o El Trío`,
-    nameLabel: "Tu nombre completo",
+      `Los Momentos reserva sábados dentro de ${days} días`,
+    nameLabel: "Nombre completo",
     namePlaceholder: "María García",
-    emailLabel: "Correo (para tu recibo al instante)",
+    emailLabel: "Correo (para tu recibo)",
     emailPlaceholder: "maria@correo.com",
     phoneLabel: "Celular",
     phonePlaceholder: "(214) 555-0199",
-    summaryBalance: (days: number, dueDate: string | null) =>
-      dueDate ? `Saldo restante (vence el ${dueDate})` : `Saldo restante (${days} días antes)`,
-    summaryDue: (pct: number) => `Pagas hoy (depósito del ${pct}%)`,
-    bnplLine: (q: string) =>
-      `O divide el depósito de hoy en 4 pagos sin intereses de ${q} con Afterpay, Klarna o Affirm al pagar.`,
     terms: (days: number) =>
-      `Acepto los términos de TX Quince: el depósito aparta mi fecha y no es reembolsable; el saldo restante se liquida ${days} días antes del evento.`,
-    cta: (amt: string) => `Apartar fecha — Pagar ${amt}`,
-    ctaBusy: "Abriendo pago seguro…",
-    foot: "Aceptamos Apple Pay, tarjeta, Afterpay, Klarna y Affirm.",
-    waPrompt: "¿Tienes dudas primero? Escríbenos por WhatsApp ↗",
-    errDate: "Elige la fecha de la quinceañera para verificar disponibilidad.",
-    errTaken: "Esa fecha ya está reservada — elige otra fecha.",
+      `El depósito aparta mi fecha y no es reembolsable; el resto se liquida ${days} días antes.`,
+    cta: (amt: string) => `Pagar depósito de ${amt} →`,
+    ctaBusy: "Abriendo pago…",
+    foot: "Apple Pay, tarjeta, Klarna, Afterpay y Affirm · Recibo y panel al instante.",
+    fullFormLink: "¿Buscas horas extra o adicionales? Formulario completo ↓",
+    errDate: "Elige la fecha de la quinceañera.",
+    errTaken: "Esa fecha está reservada — elige otra.",
     errName: "Escribe tu nombre completo.",
-    errEmail: "Escribe un correo válido para enviarte tu recibo.",
-    errPhone: "Escribe tu número de celular.",
-    errTerms: "Marca la casilla para aceptar los términos.",
-    errNet: "No pudimos abrir el pago seguro. Intenta de nuevo.",
+    errEmail: "Escribe un correo válido para tu recibo.",
+    errPhone: "Escribe tu celular.",
+    errTerms: "Acepta los términos para continuar.",
+    errNet: "No pudimos abrir el pago. Intenta de nuevo.",
   },
 } as const;
 
 /**
- * PaymentPlanShop — true e-commerce payment-plan & instant-booking section
- * placed right under the editorial homepage hero. Reads live prices from
- * PriceBookProvider, checks live date availability via /api/availability, and
- * launches tamper-proof server-priced Stripe Checkout via /api/booking/instant.
+ * Whisper-thin 1-line strip right underneath the Hero so the portfolio/venues
+ * breathe immediately, while giving moms a 1-tap path to open the quick-pay
+ * pop-out.
  */
-export const PaymentPlanShop = forwardRef<HTMLElement>(function PaymentPlanShop(_, ref) {
+export function PaymentPlanRibbon({ onOpen }: { onOpen: () => void }) {
   const { lang } = useSite();
+  const { book } = usePriceBook();
+  const c = COPY[lang];
+
+  return (
+    <div id="payment-plan" className="pp-ribbon" role="region" aria-label={c.nudgeEyebrow}>
+      <div className="ed-wrap pp-ribbon__in">
+        <div className="pp-ribbon__left">
+          <p className="pp-ribbon__text">{c.ribbonText(book.depositPercent)}</p>
+          <span className="pp-ribbon__pills" aria-hidden="true">
+            <span className="pp-chip pp-chip--afterpay">Afterpay</span>
+            <span className="pp-chip pp-chip--klarna">Klarna</span>
+            <span className="pp-chip pp-chip--affirm">Affirm</span>
+            <span className="pp-chip">Apple Pay</span>
+          </span>
+        </div>
+        <button type="button" className="pp-ribbon__btn" onClick={onOpen}>
+          {c.ribbonBtn}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export type PopoutMode = "pill" | "nudge" | "checkout";
+
+/**
+ * Always-there collapsible floating pop-out widget:
+ *  - "pill": quiet floating capsule ("Pay in 4 · Klarna · Afterpay ▴")
+ *  - "nudge": soft pop-out reminder card (opens gently once per session,
+ *    collapses back into the pill on × — never disappears permanently)
+ *  - "checkout": compact 30-second instant Stripe Checkout card (Apple Pay,
+ *    Card, Klarna, Afterpay, Affirm) with immediate receipt + balance dashboard.
+ */
+export function PaymentPlanPopout({
+  mode,
+  onModeChange,
+  hidden = false,
+}: {
+  mode: PopoutMode;
+  onModeChange: (next: PopoutMode) => void;
+  hidden?: boolean;
+}) {
+  const { lang, homeHref } = useSite();
   const { book } = usePriceBook();
   const c = COPY[lang];
   const uid = useId();
@@ -170,23 +191,82 @@ export const PaymentPlanShop = forwardRef<HTMLElement>(function PaymentPlanShop(
   const [phone, setPhone] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [takenDates, setTakenDates] = useState<Set<string>>(() => new Set());
+  const [availLoaded, setAvailLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aboveWa, setAboveWa] = useState(false);
+  const hasAutoNudgedRef = useRef(false);
 
+  // Sit cleanly above WhatsAppFloat once the visitor scrolls past the hero.
   useEffect(() => {
+    const onScroll = () => setAboveWa(window.scrollY > window.innerHeight * 0.7);
+    const id = requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // Gently pop out the soft reminder once per session after 2.8s if still collapsed.
+  useEffect(() => {
+    if (hasAutoNudgedRef.current || mode !== "pill") return;
+    let dismissed = false;
+    try {
+      dismissed = sessionStorage.getItem(DISMISS_KEY) === "1";
+    } catch {
+      dismissed = false;
+    }
+    if (dismissed) {
+      hasAutoNudgedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      hasAutoNudgedRef.current = true;
+      onModeChange("nudge");
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [mode, onModeChange]);
+
+  // Fetch taken dates lazily the first time checkout opens.
+  useEffect(() => {
+    if (mode !== "checkout" || availLoaded) return;
     let active = true;
     fetch("/api/availability")
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { takenDates?: string[] } | null) => {
-        if (active && Array.isArray(d?.takenDates)) {
-          setTakenDates(new Set(d.takenDates));
+        if (active) {
+          if (Array.isArray(d?.takenDates)) setTakenDates(new Set(d.takenDates));
+          setAvailLoaded(true);
         }
       })
       .catch(() => null);
     return () => {
       active = false;
     };
-  }, []);
+  }, [mode, availLoaded]);
+
+  // Esc collapses back to the quiet pill.
+  useEffect(() => {
+    if (mode === "pill") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") collapseToPill();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  function collapseToPill() {
+    hasAutoNudgedRef.current = true;
+    try {
+      sessionStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      /* ignore storage errors */
+    }
+    setError(null);
+    onModeChange("pill");
+  }
 
   const quote = useMemo(() => quoteCommission(book, tier, []), [book, tier]);
   const quarterPay = quote.retainerUsd / 4;
@@ -263,254 +343,238 @@ export const PaymentPlanShop = forwardRef<HTMLElement>(function PaymentPlanShop(
     }
   }
 
-  return (
-    <section
-      ref={ref}
-      id="payment-plan"
-      className="pp"
-      aria-labelledby="pp-heading"
-    >
-      <div className="ed-wrap">
-        <div className="pp-head">
-          <p className="pp-eyebrow">{c.eyebrow}</p>
-          <h2 id="pp-heading" className="ed-display ed-display--lg">
-            {c.title}
-          </h2>
-          <p className="pp-sub">{c.sub(book.depositPercent)}</p>
-        </div>
+  const isHidden = hidden && mode !== "checkout";
 
-        <div className="pp-grid">
-          {/* LEFT: Package selector cards + visual 3-step payment timeline + badges */}
-          <div className="pp-col">
-            <div>
-              <p className="pp-step-label">{c.step1}</p>
-              <div className="pp-tiers" role="radiogroup" aria-label={c.step1}>
+  return (
+    <div
+      className="pp-pop"
+      data-mode={mode}
+      data-above-wa={aboveWa}
+      data-hidden={isHidden}
+      aria-hidden={isHidden || undefined}
+      inert={isHidden || undefined}
+    >
+      {mode === "pill" ? (
+        <button
+          type="button"
+          className="pp-trigger"
+          aria-expanded="false"
+          aria-label={c.pillAria}
+          onClick={() => onModeChange("checkout")}
+        >
+          <span className="pp-trigger__dot" aria-hidden="true" />
+          <span>{c.pillLabel}</span>
+          <span className="pp-trigger__chev" aria-hidden="true">▴</span>
+        </button>
+      ) : null}
+
+      {mode === "nudge" ? (
+        <aside className="pp-nudge" aria-label={c.nudgeEyebrow}>
+          <button
+            type="button"
+            className="pp-close"
+            aria-label={c.closeAria}
+            onClick={collapseToPill}
+          >
+            <svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+              <path d="M1 1l12 12M13 1 1 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+          <p className="pp-nudge__eyebrow">{c.nudgeEyebrow}</p>
+          <p className="pp-nudge__title">{c.nudgeTitle}</p>
+          <p className="pp-nudge__body">{c.nudgeBody(book.depositPercent)}</p>
+          <div className="pp-ribbon__pills" aria-hidden="true">
+            <span className="pp-chip pp-chip--klarna">Klarna</span>
+            <span className="pp-chip pp-chip--afterpay">Afterpay</span>
+            <span className="pp-chip pp-chip--affirm">Affirm</span>
+            <span className="pp-chip">Apple Pay</span>
+          </div>
+          <button
+            type="button"
+            className="pp-nudge__cta"
+            onClick={() => onModeChange("checkout")}
+          >
+            {c.nudgeCta}
+          </button>
+        </aside>
+      ) : null}
+
+      {mode === "checkout" ? (
+        <form
+          className="pp-card"
+          onSubmit={onSubmit}
+          noValidate
+          aria-label={c.cardTitle}
+        >
+          <button
+            type="button"
+            className="pp-close"
+            aria-label={c.closeAria}
+            onClick={collapseToPill}
+          >
+            <svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+              <path d="M1 1l12 12M13 1 1 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+
+          <div className="pp-card__head">
+            <p className="pp-card__eyebrow">{c.cardEyebrow}</p>
+            <p className="pp-card__title">{c.cardTitle}</p>
+          </div>
+
+          <div className="pp-fields">
+            <label className="pp-field" htmlFor={`${uid}-tier`}>
+              <span className="pp-field__label">{c.pkgLabel}</span>
+              <select
+                id={`${uid}-tier`}
+                className="pp-select"
+                value={tier}
+                disabled={busy}
+                onChange={(e) => {
+                  setTier(e.target.value as PublicTierId);
+                  setError(null);
+                }}
+              >
                 {TIERS.map((t) => {
                   const id = t.id as PublicTierId;
                   const q = quoteCommission(book, id, []);
-                  const selected = tier === id;
-                  const bullets = tierBullets(book, id).slice(0, 2);
                   return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className="pp-tier"
-                      onClick={() => {
-                        setTier(id);
-                        setError(null);
-                      }}
-                    >
-                      <div className="pp-tier__top">
-                        <div className="pp-tier__title-row">
-                          <span className="pp-tier__name">
-                            {tierNameL(book, id)[lang]}
-                          </span>
-                          {t.recommended ? (
-                            <span className="pp-tier__badge">{c.popular}</span>
-                          ) : null}
-                        </div>
-                        <div className="pp-tier__price-col">
-                          <span className="pp-tier__price">{money(q.totalUsd)}</span>
-                          <span className="pp-tier__hours">
-                            {c.hours(fmtHours(q.hours))}
-                          </span>
-                        </div>
-                      </div>
-                      <ul className="pp-tier__bullets">
-                        {bullets.map((b) => (
-                          <li key={b.en}>{b[lang]}</li>
-                        ))}
-                      </ul>
-                      <div className="pp-tier__bnpl">
-                        <strong>{c.depositToday(money(q.retainerUsd))}</strong>{" "}
-                        <span>· {c.splitShort(moneyCents(q.retainerUsd / 4))}</span>
-                      </div>
-                    </button>
+                    <option key={id} value={id}>
+                      {tierNameL(book, id)[lang]} — {money(q.totalUsd)} ({money(q.retainerUsd)} dep.)
+                    </option>
                   );
                 })}
-              </div>
-            </div>
+              </select>
+            </label>
 
-            {/* Visual 3-part payment plan timeline */}
-            <div className="pp-timeline" aria-label="Payment plan breakdown">
-              <div className="pp-tstep">
-                <span className="pp-tstep__kicker">{c.t1Kicker}</span>
-                <span className="pp-tstep__amount">{money(quote.retainerUsd)}</span>
-                <p className="pp-tstep__desc">
-                  {c.t1Desc(book.depositPercent, moneyCents(quarterPay))}
-                </p>
+            <div className="pp-summary-strip" aria-live="polite">
+              <div className="pp-summary-strip__main">
+                <span>{c.todayLabel(book.depositPercent)}</span>
+                <span>{money(quote.retainerUsd)}</span>
               </div>
-              <div className="pp-tstep">
-                <span className="pp-tstep__kicker">{c.t2Kicker}</span>
-                <span className="pp-tstep__amount">{money(quote.balanceUsd)}</span>
-                <p className="pp-tstep__desc">{c.t2Desc(book.balanceDueDays)}</p>
-              </div>
-              <div className="pp-tstep">
-                <span className="pp-tstep__kicker">{c.t3Kicker}</span>
-                <span className="pp-tstep__amount">{c.t3Title}</span>
-                <p className="pp-tstep__desc">{c.t3Desc}</p>
-              </div>
-            </div>
-
-            {/* Payment badges strip */}
-            <div className="pp-methods" aria-label="Accepted payment methods">
-              <span className="pp-pill">Apple Pay</span>
-              <span className="pp-pill pp-pill--afterpay">Afterpay</span>
-              <span className="pp-pill pp-pill--klarna">Klarna</span>
-              <span className="pp-pill pp-pill--affirm">Affirm</span>
-              <span className="pp-pill">Visa · Mastercard · Amex</span>
-              <span className="pp-methods__note">{c.securedNote}</span>
-            </div>
-          </div>
-
-          {/* RIGHT: Sticky e-commerce order summary & instant checkout form */}
-          <form className="pp-bag" onSubmit={onSubmit} noValidate>
-            <div className="pp-bag__head">
-              <h3 className="pp-bag__title">{c.bagTitle}</h3>
-              <span className="pp-bag__meta">
-                {tierNameL(book, tier)[lang]} · {c.hours(fmtHours(quote.hours))}
+              <span className="pp-summary-strip__sub">
+                {c.splitNote(
+                  moneyCents(quarterPay),
+                  money(quote.balanceUsd),
+                  dueLabel,
+                  book.balanceDueDays,
+                )}
               </span>
             </div>
 
-            <div className="pp-fields">
-              <label className="pp-field" htmlFor={`${uid}-date`}>
-                <span className="pp-field__label">
-                  <span>{c.dateLabel}</span>
-                  {eventDate && !dateTaken && !momentsBlocked ? (
-                    <span className="pp-avail pp-avail--open">✓ {c.availOpen}</span>
-                  ) : null}
-                  {dateTaken ? (
-                    <span className="pp-avail pp-avail--taken">{c.availTaken}</span>
-                  ) : null}
-                </span>
-                <input
-                  id={`${uid}-date`}
-                  type="date"
-                  min={minDate}
-                  required
-                  value={eventDate}
-                  onChange={(e) => {
-                    setEventDate(e.target.value);
-                    setError(null);
-                  }}
-                  disabled={busy}
-                  className="pp-input"
-                />
-                {momentsBlocked ? (
-                  <span className="pp-avail pp-avail--taken">
-                    {c.availMoments(book.momentsSaturdayDays)}
-                  </span>
+            <label className="pp-field" htmlFor={`${uid}-date`}>
+              <span className="pp-field__label">
+                <span>{c.dateLabel}</span>
+                {eventDate && !dateTaken && !momentsBlocked ? (
+                  <span className="pp-avail pp-avail--open">✓ {c.availOpen}</span>
                 ) : null}
-              </label>
-
-              <label className="pp-field" htmlFor={`${uid}-name`}>
-                <span className="pp-field__label">{c.nameLabel}</span>
-                <input
-                  id={`${uid}-name`}
-                  type="text"
-                  autoComplete="name"
-                  required
-                  placeholder={c.namePlaceholder}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={busy}
-                  className="pp-input"
-                />
-              </label>
-
-              <label className="pp-field" htmlFor={`${uid}-email`}>
-                <span className="pp-field__label">{c.emailLabel}</span>
-                <input
-                  id={`${uid}-email`}
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder={c.emailPlaceholder}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={busy}
-                  className="pp-input"
-                />
-              </label>
-
-              <label className="pp-field" htmlFor={`${uid}-phone`}>
-                <span className="pp-field__label">{c.phoneLabel}</span>
-                <input
-                  id={`${uid}-phone`}
-                  type="tel"
-                  autoComplete="tel"
-                  required
-                  placeholder={c.phonePlaceholder}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  disabled={busy}
-                  className="pp-input"
-                />
-              </label>
-            </div>
-
-            <div className="pp-summary" aria-live="polite">
-              <div className="pp-row">
-                <span>
-                  {tierNameL(book, tier)[lang]} ({c.hours(fmtHours(quote.hours))})
-                </span>
-                <span>{money(quote.totalUsd)}</span>
-              </div>
-              <div className="pp-row">
-                <span>{c.summaryBalance(book.balanceDueDays, dueLabel)}</span>
-                <span>{money(quote.balanceUsd)}</span>
-              </div>
-              <div className="pp-row pp-row--due">
-                <span>{c.summaryDue(book.depositPercent)}</span>
-                <span>{money(quote.retainerUsd)}</span>
-              </div>
-              <div className="pp-bnpl-box">
-                <strong>{c.bnplLine(moneyCents(quarterPay))}</strong>
-              </div>
-            </div>
-
-            <label className="pp-terms" htmlFor={`${uid}-terms`}>
+                {dateTaken ? (
+                  <span className="pp-avail pp-avail--taken">{c.availTaken}</span>
+                ) : null}
+              </span>
               <input
-                id={`${uid}-terms`}
-                type="checkbox"
-                checked={acceptedTerms}
-                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                id={`${uid}-date`}
+                type="date"
+                min={minDate}
+                required
+                value={eventDate}
+                onChange={(e) => {
+                  setEventDate(e.target.value);
+                  setError(null);
+                }}
                 disabled={busy}
+                className="pp-input"
               />
-              <span>{c.terms(book.balanceDueDays)}</span>
+              {momentsBlocked ? (
+                <span className="pp-avail pp-avail--taken">
+                  {c.availMoments(book.momentsSaturdayDays)}
+                </span>
+              ) : null}
             </label>
 
-            {error ? (
-              <p role="alert" className="pp-error">
-                {error}
-              </p>
-            ) : null}
+            <label className="pp-field" htmlFor={`${uid}-name`}>
+              <span className="pp-field__label">{c.nameLabel}</span>
+              <input
+                id={`${uid}-name`}
+                type="text"
+                autoComplete="name"
+                required
+                placeholder={c.namePlaceholder}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={busy}
+                className="pp-input"
+              />
+            </label>
 
-            <button
-              type="submit"
-              className="pp-submit"
-              disabled={busy || dateTaken || momentsBlocked}
+            <label className="pp-field" htmlFor={`${uid}-email`}>
+              <span className="pp-field__label">{c.emailLabel}</span>
+              <input
+                id={`${uid}-email`}
+                type="email"
+                autoComplete="email"
+                required
+                placeholder={c.emailPlaceholder}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={busy}
+                className="pp-input"
+              />
+            </label>
+
+            <label className="pp-field" htmlFor={`${uid}-phone`}>
+              <span className="pp-field__label">{c.phoneLabel}</span>
+              <input
+                id={`${uid}-phone`}
+                type="tel"
+                autoComplete="tel"
+                required
+                placeholder={c.phonePlaceholder}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={busy}
+                className="pp-input"
+              />
+            </label>
+          </div>
+
+          <label className="pp-terms" htmlFor={`${uid}-terms`}>
+            <input
+              id={`${uid}-terms`}
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              disabled={busy}
+            />
+            <span>{c.terms(book.balanceDueDays)}</span>
+          </label>
+
+          {error ? (
+            <p role="alert" className="pp-error">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            className="pp-submit"
+            disabled={busy || dateTaken || momentsBlocked}
+          >
+            {busy ? c.ctaBusy : c.cta(money(quote.retainerUsd))}
+          </button>
+
+          <div className="pp-card__foot">
+            <span>{c.foot}</span>
+            <a
+              href={homeHref("#commissions")}
+              className="pp-card__link"
+              onClick={collapseToPill}
             >
-              {busy ? c.ctaBusy : c.cta(money(quote.retainerUsd))}
-            </button>
-
-            <div className="pp-bag__foot">
-              <span>{c.foot}</span>
-              <a
-                href={whatsappHref(lang)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pp-bag__wa"
-                onClick={() => trackEvent(CONTACT_EVENT.whatsapp, "payment-plan")}
-              >
-                {c.waPrompt}
-              </a>
-            </div>
-          </form>
-        </div>
-      </div>
-    </section>
+              {c.fullFormLink}
+            </a>
+          </div>
+        </form>
+      ) : null}
+    </div>
   );
-});
+}

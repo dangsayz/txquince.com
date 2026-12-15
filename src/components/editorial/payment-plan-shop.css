@@ -1,215 +1,211 @@
 /* ==========================================================================
-   PaymentPlanShop — e-commerce payment plan & instant booking storefront
-   right below the editorial hero. Matches TX Quince's monochrome editorial
-   palette (#fff / #f7f7f5 / #101010 / #e6e6e6) with familiar retail checkout
-   clarity (package selector cards, 4-payment breakdown, live availability,
-   order summary, and 1-click Stripe Checkout).
+   PaymentPlanRibbon + PaymentPlanPopout
+   Ultra-minimalist 1-line payment-plan strip under the Hero + always-there
+   collapsible floating pop-out widget (collapsed pill -> soft reminder ->
+   compact quick-deposit checkout). Zero overlap with WhatsAppFloat,
+   QuinceNetworkPromo, or the mobile dock.
    ========================================================================== */
 
-.pp {
-  padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 8vw, 108px);
+/* ---------- 1. Whisper-thin 1-line ribbon directly under the Hero ---------- */
+.pp-ribbon {
   background: #ffffff;
   border-bottom: 1px solid var(--ed-line);
 }
 
-.pp-head {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 68ch;
-}
-
-.pp-eyebrow {
-  font-family: var(--ed-display);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ed-mute);
-}
-
-.pp-sub {
-  color: var(--ed-mute);
-  font-size: 16px;
-  line-height: 1.55;
-  max-width: 58ch;
-}
-
-.pp-grid {
-  margin-top: clamp(28px, 4vw, 44px);
-  display: grid;
-  gap: clamp(24px, 3vw, 40px);
-  align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .pp-grid {
-    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 440px);
-  }
-}
-
-.pp-col {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
-
-.pp-step-label {
-  font-family: var(--ed-display);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ed-ink);
-  margin-bottom: 12px;
-}
-
-/* ---------- Package selector cards (familiar retail radio cards) ---------- */
-.pp-tiers {
-  display: grid;
-  gap: 12px;
-}
-
-@media (min-width: 640px) {
-  .pp-tiers {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.pp-tier {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding: 18px;
-  background: #ffffff;
-  border: 1px solid var(--ed-line);
-  border-radius: 2px;
-  text-align: left;
-  color: var(--ed-ink);
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.pp-tier:hover {
-  border-color: #8a8a8a;
-  background: #fbfbfa;
-}
-
-.pp-tier[aria-checked="true"] {
-  border-color: var(--ed-ink);
-  background: #f8f8f6;
-  box-shadow: inset 0 0 0 1px var(--ed-ink);
-}
-
-.pp-tier__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pp-tier__title-row {
+.pp-ribbon__in {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px 20px;
+  min-height: 56px;
+  padding-block: 11px;
 }
 
-.pp-tier__name {
-  font-family: var(--ed-display);
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  line-height: 1.2;
+.pp-ribbon__left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
-.pp-tier__badge {
+.pp-ribbon__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ed-ink);
+}
+
+.pp-ribbon__pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  background: var(--ed-ink);
-  color: #ffffff;
-  font-family: var(--ed-display);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  line-height: 1.4;
-}
-
-.pp-tier__price-col {
-  text-align: right;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ed-line);
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ed-ink);
   white-space: nowrap;
 }
 
-.pp-tier__price {
-  display: block;
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+.pp-chip--afterpay {
+  background: #e6fdf5;
+  border-color: #b7eedc;
+  color: #0b241c;
 }
 
-.pp-tier__hours {
-  display: block;
+.pp-chip--klarna {
+  background: #ffe6ee;
+  border-color: #f6c2d2;
+  color: #2c0f18;
+}
+
+.pp-chip--affirm {
+  background: #f0f3ff;
+  border-color: #d6ddfa;
+  color: #161d4d;
+}
+
+.pp-ribbon__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--ed-display);
   font-size: 12px;
-  color: var(--ed-mute);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ed-ink);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.pp-tier__bullets {
+.pp-ribbon__btn:hover {
+  opacity: 0.65;
+}
+
+.pp-ribbon__btn:focus-visible {
+  outline: 2px solid var(--ed-ink);
+  outline-offset: 4px;
+}
+
+/* ---------- 2. Always-there collapsible floating pop-out widget ---------- */
+.pp-pop {
+  position: fixed;
+  z-index: 44;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(82px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ed-mute);
+  align-items: flex-end;
+  pointer-events: none;
+  transition: bottom 260ms ease, opacity 220ms ease, transform 220ms ease;
 }
 
-.pp-tier__bnpl {
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--ed-line);
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ed-ink);
-  font-variant-numeric: tabular-nums;
+.pp-pop[data-hidden="true"] {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
 }
 
-.pp-tier__bnpl strong {
-  font-weight: 600;
-}
-
-.pp-tier__bnpl span {
-  color: var(--ed-mute);
-}
-
-/* ---------- 3-step visual payment plan breakdown ---------- */
-.pp-timeline {
-  display: grid;
-  gap: 12px;
-  padding: 20px;
-  background: #f7f7f5;
-  border: 1px solid var(--ed-line);
+.pp-pop[data-hidden="false"] > * {
+  pointer-events: auto;
 }
 
 @media (min-width: 640px) {
-  .pp-timeline {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
+  .pp-pop {
+    right: max(24px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  /* When WhatsAppFloat slides into bottom-right after scrolling past hero,
+     sit neatly above it when collapsed/nudging. */
+  .pp-pop[data-above-wa="true"]:not([data-mode="checkout"]) {
+    bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }
 
-.pp-tstep {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* Collapsed quiet pill */
+.pp-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(16, 16, 16, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #101010;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.pp-tstep__kicker {
+.pp-trigger:hover {
+  border-color: #101010;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  transform: translateY(-1px);
+}
+
+.pp-trigger:focus-visible {
+  outline: 2px solid #101010;
+  outline-offset: 2px;
+}
+
+.pp-trigger__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #101010;
+  flex: none;
+}
+
+.pp-trigger__chev {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+/* Soft pop-out reminder card (calm, small, non-blocking) */
+.pp-nudge {
+  position: relative;
+  width: min(320px, calc(100vw - 32px));
+  padding: 16px 18px 16px;
+  background: #ffffff;
+  border: 1px solid rgba(16, 16, 16, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14);
+  color: #101010;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: pp-pop-in 240ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.pp-nudge__eyebrow {
+  margin: 0;
+  padding-right: 32px;
   font-family: var(--ed-display);
   font-size: 11px;
   font-weight: 500;
@@ -218,116 +214,164 @@
   color: var(--ed-mute);
 }
 
-.pp-tstep__amount {
-  font-size: 20px;
+.pp-nudge__title {
+  margin: 0;
+  padding-right: 20px;
+  font-size: 15px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--ed-ink);
-  line-height: 1.2;
+  line-height: 1.3;
+  color: #101010;
 }
 
-.pp-tstep__desc {
+.pp-nudge__body {
+  margin: 0;
   font-size: 13px;
   line-height: 1.45;
   color: var(--ed-mute);
 }
 
-/* ---------- Payment provider badges strip ---------- */
-.pp-methods {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.pp-pill {
+.pp-nudge__cta {
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--ed-line);
-  background: #ffffff;
+  justify-content: center;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #101010;
+  border-radius: 8px;
+  background: #101010;
+  color: #ffffff;
+  font-family: var(--ed-display);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--ed-ink);
-  white-space: nowrap;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
-.pp-pill--afterpay {
-  background: #b2fce4;
-  border-color: #8ee5c8;
-  color: #0b241c;
+.pp-nudge__cta:hover {
+  background: #2b2b2b;
 }
 
-.pp-pill--klarna {
-  background: #ffb3c7;
-  border-color: #f09bb2;
-  color: #1c0b10;
+.pp-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #555555;
+  cursor: pointer;
 }
 
-.pp-pill--affirm {
-  background: #eef1ff;
-  border-color: #d2dafc;
-  color: #161d4d;
+.pp-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #101010;
 }
 
-.pp-methods__note {
-  font-size: 12px;
-  color: var(--ed-mute);
+.pp-close:focus-visible {
+  outline: 2px solid #101010;
+  outline-offset: 2px;
 }
 
-/* ---------- Right column: sticky e-commerce checkout bag ---------- */
-.pp-bag {
+/* Expanded compact Quick-Pay pop-out card */
+.pp-card {
+  position: relative;
+  width: min(370px, calc(100vw - 24px));
+  max-height: min(82svh, 660px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 18px 16px;
   background: #ffffff;
-  border: 1px solid var(--ed-ink);
-  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid rgba(16, 16, 16, 0.2);
+  border-radius: 14px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.2);
+  color: #101010;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
+  animation: pp-pop-in 240ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
-@media (min-width: 1024px) {
-  .pp-bag {
-    position: sticky;
-    top: calc(var(--header-h, 64px) + 20px);
+@media (max-width: 639px) {
+  .pp-pop[data-mode="checkout"] {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    align-items: stretch;
+    z-index: 60;
+  }
+  .pp-card {
+    width: 100%;
+    max-height: 86svh;
   }
 }
 
-.pp-bag__head {
+.pp-card__head {
+  padding-right: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pp-card__eyebrow {
+  margin: 0;
+  font-family: var(--ed-display);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ed-mute);
+}
+
+.pp-card__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pp-summary-strip {
+  padding: 10px 12px;
+  background: #f7f7f5;
+  border: 1px solid var(--ed-line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-summary-strip__main {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--ed-line);
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #101010;
 }
 
-.pp-bag__title {
-  font-family: var(--ed-display);
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  line-height: 1.15;
-}
-
-.pp-bag__meta {
-  font-size: 13px;
+.pp-summary-strip__sub {
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--ed-mute);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 .pp-fields {
   display: grid;
-  gap: 12px;
+  gap: 9px;
 }
 
 .pp-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .pp-field__label {
@@ -335,31 +379,33 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  color: var(--ed-ink);
+  color: #101010;
 }
 
-.pp-input {
+.pp-input,
+.pp-select {
   width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #cfcfcf;
-  border-radius: 2px;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid #d4d4d4;
+  border-radius: 8px;
   background: #ffffff;
-  color: var(--ed-ink);
-  font-size: 16px;
-  line-height: 1.4;
+  color: #101010;
+  font-size: 15px;
+  line-height: 1.35;
 }
 
-.pp-input:focus {
-  outline: 2px solid var(--ed-ink);
+.pp-input:focus,
+.pp-select:focus {
+  outline: 2px solid #101010;
   outline-offset: -1px;
-  border-color: var(--ed-ink);
+  border-color: #101010;
 }
 
 .pp-avail {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -371,118 +417,94 @@
   color: #991b1b;
 }
 
-.pp-summary {
-  padding: 14px;
-  background: #f7f7f5;
-  border: 1px solid var(--ed-line);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pp-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-  color: var(--ed-mute);
-}
-
-.pp-row--due {
-  padding-top: 8px;
-  border-top: 1px solid var(--ed-line);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ed-ink);
-}
-
-.pp-bnpl-box {
-  margin-top: 4px;
-  padding: 10px 12px;
-  background: #ffffff;
-  border: 1px solid var(--ed-line);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ed-ink);
-}
-
-.pp-bnpl-box strong {
-  font-weight: 600;
-}
-
 .pp-terms {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  font-size: 13px;
-  line-height: 1.45;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--ed-mute);
   cursor: pointer;
 }
 
 .pp-terms input {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   margin-top: 2px;
-  accent-color: var(--ed-ink);
+  accent-color: #101010;
   flex: none;
-}
-
-.pp-submit {
-  width: 100%;
-  min-height: 52px;
-  padding: 0 20px;
-  background: #000000;
-  color: #ffffff;
-  border: 1px solid #000000;
-  border-radius: 0;
-  font-family: var(--ed-display);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
-}
-
-.pp-submit:hover:not(:disabled) {
-  background: #ffffff;
-  color: #000000;
-}
-
-.pp-submit:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .pp-error {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   background: #fef2f2;
   border: 1px solid #fecaca;
+  border-radius: 8px;
   color: #991b1b;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.pp-bag__foot {
+.pp-submit {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  background: #101010;
+  color: #ffffff;
+  border: 1px solid #101010;
+  border-radius: 8px;
+  font-family: var(--ed-display);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.pp-submit:hover:not(:disabled) {
+  background: #2b2b2b;
+}
+
+.pp-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pp-card__foot {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  gap: 4px;
   text-align: center;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.4;
   color: var(--ed-mute);
 }
 
-.pp-bag__wa {
-  color: var(--ed-ink);
+.pp-card__link {
+  color: #101010;
   text-decoration: underline;
-  text-underline-offset: 4px;
+  text-underline-offset: 3px;
 }
 
-.pp-bag__wa:hover {
-  opacity: 0.65;
+@keyframes pp-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-pop,
+  .pp-trigger,
+  .pp-nudge,
+  .pp-card {
+    animation: none;
+    transition: none;
+  }
 }
