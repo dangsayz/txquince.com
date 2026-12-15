@@ -113,13 +113,15 @@ export async function POST(request: Request) {
   const tier = tierIdFromPackageName(pkgLabel);
   const siteUrl = getSiteUrl();
 
-  // Reuse an already-live checkout link if date + deposit amount match and it still has time left.
+  // Reuse an already-live checkout link if date + deposit amount match, it includes
+  // address collection (required for Afterpay), and it still has time left.
   if (existing && existing.status === "pending_payment") {
     const meta = (existing.metadata ?? {}) as Record<string, unknown>;
-    const open = meta.checkout as { id?: string; url?: string; expiresAt?: string } | undefined;
+    const open = meta.checkout as { id?: string; url?: string; expiresAt?: string; addressCollected?: boolean } | undefined;
     const leftMs = open?.expiresAt ? new Date(open.expiresAt).getTime() - Date.now() : 0;
     if (
       open?.url &&
+      open.addressCollected === true &&
       leftMs > REUSE_MIN_LEFT_MS &&
       existing.event_date === eventDate &&
       existing.deposit_amount_cents === depositCents
@@ -287,7 +289,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not create the Stripe payment link. Try again." }, { status: 502 });
   }
 
-  const finalMeta = { ...baseMeta, checkout: { id: session.id, url: session.url, expiresAt: expiresIso } };
+  const finalMeta = { ...baseMeta, checkout: { id: session.id, url: session.url, expiresAt: expiresIso, addressCollected: true } };
   const { error: saveErr } = await db
     .from("bookings")
     .update({

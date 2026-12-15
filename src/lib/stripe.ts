@@ -132,6 +132,11 @@ export async function createStripeCheckoutSession(
   const params = new URLSearchParams();
   params.set("mode", "payment");
   params.set("submit_type", "book");
+  // Afterpay / Clearpay requires shipping + billing address collection on Stripe
+  // Checkout Sessions; without it, Stripe silently omits afterpay_clearpay from
+  // dynamic payment_method_types even when enabled in the Dashboard.
+  params.set("billing_address_collection", "required");
+  params.set("shipping_address_collection[allowed_countries][0]", "US");
   // Inline price — no pre-created Product/Price needed.
   params.set("line_items[0][quantity]", "1");
   params.set("line_items[0][price_data][currency]", input.currency);
