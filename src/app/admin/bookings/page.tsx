@@ -9,6 +9,8 @@ import { getDb, isDbConfigured } from "@/lib/db";
 import type { LedgerRow } from "@/components/admin/BookingsBoard";
 import type { OpenBalanceLink } from "@/components/admin/SendBalanceLink";
 import { requireAdminPage } from "@/lib/require-admin";
+import { getSiteUrl } from "@/lib/site-url";
+import { balancePayUrl } from "@/lib/pay-link";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +26,17 @@ async function getOpenLinks(): Promise<OpenBalanceLink[]> {
   if (!isDbConfigured()) return [];
   const { data } = await getDb()
     .from("booking_payments")
-    .select("booking_id, amount_cents, checkout_url, checkout_expires_at")
+    .select("id, booking_id, amount_cents, checkout_url, checkout_expires_at")
     .eq("kind", "balance")
     .eq("status", "open")
     .limit(500);
-  return (data ?? []) as OpenBalanceLink[];
+  const siteUrl = getSiteUrl();
+  return ((data ?? []) as (OpenBalanceLink & { id: string })[]).map((row) => ({
+    booking_id: row.booking_id,
+    amount_cents: row.amount_cents,
+    checkout_url: row.checkout_url ? balancePayUrl(siteUrl, row.id) : null,
+    checkout_expires_at: row.checkout_expires_at,
+  }));
 }
 
 export default async function AdminBookings() {

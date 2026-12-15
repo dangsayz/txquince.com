@@ -27,6 +27,7 @@ import { formatEventDate, type BookingRecord } from "@/lib/booking";
 import { tierIdFromPackageName } from "@/lib/inquiry-book-link";
 import { getPriceBook } from "@/lib/pricing";
 import { getSiteUrl } from "@/lib/site-url";
+import { depositPayUrl } from "@/lib/pay-link";
 import { site } from "@/content/site";
 
 export const runtime = "nodejs";
@@ -126,9 +127,10 @@ export async function POST(request: Request) {
       existing.event_date === eventDate &&
       existing.deposit_amount_cents === depositCents
     ) {
+      const shortUrl = depositPayUrl(siteUrl, existing.id);
       let emailed = false;
       if (sendEmail) {
-        const mail = await sendDepositLinkEmail(existing, open.url, lang);
+        const mail = await sendDepositLinkEmail(existing, shortUrl, lang);
         emailed = mail.ok;
         if (mail.ok) {
           await db.from("inquiry_activity").insert({
@@ -146,7 +148,7 @@ export async function POST(request: Request) {
       revalidatePath("/admin/bookings");
       return NextResponse.json({
         ok: true,
-        url: open.url,
+        url: shortUrl,
         bookingId: existing.id,
         depositCents,
         expiresAt: open.expiresAt,
@@ -306,6 +308,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not save the payment link. Please try again." }, { status: 500 });
   }
 
+  const shortUrl = depositPayUrl(siteUrl, bookingId);
   let emailed = false;
   let emailError: string | undefined;
   if (sendEmail) {
@@ -323,7 +326,7 @@ export async function POST(request: Request) {
       currency: site.booking.currency,
       metadata: finalMeta,
     };
-    const mail = await sendDepositLinkEmail(bookingRecord, session.url, lang);
+    const mail = await sendDepositLinkEmail(bookingRecord, shortUrl, lang);
     emailed = mail.ok;
     if (!mail.ok) emailError = mail.error;
   }
@@ -345,7 +348,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    url: session.url,
+    url: shortUrl,
     bookingId,
     depositCents,
     expiresAt: expiresIso,

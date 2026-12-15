@@ -90,9 +90,14 @@ describe("POST /api/admin/bookings/balance-link", () => {
     const res = await POST(req({ bookingId, amountUsd: 1500, lang: "es", sendEmail: true }));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; url: string; amountCents: number; emailed: boolean };
+    const { data: rows } = await createD1Client(async () => raw)
+      .from("booking_payments")
+      .select("id, status, amount_cents, stripe_checkout_session_id, checkout_url")
+      .eq("booking_id", bookingId);
+    expect(rows).toHaveLength(1);
     expect(body).toMatchObject({
       ok: true,
-      url: "https://checkout.stripe.com/c/pay/cs_bal_1",
+      url: `https://txquince.com/pay/b/${rows[0].id}`,
       amountCents: 150000,
       emailed: true,
     });
@@ -104,12 +109,7 @@ describe("POST /api/admin/bookings/balance-link", () => {
       successUrl: "https://txquince.com/reserve/success?session_id={CHECKOUT_SESSION_ID}",
     });
     expect(emails.calls).toHaveLength(1);
-
-    const { data: rows } = await createD1Client(async () => raw)
-      .from("booking_payments")
-      .select("status, amount_cents, stripe_checkout_session_id, checkout_url")
-      .eq("booking_id", bookingId);
-    expect(rows).toHaveLength(1);
+    expect((emails.calls[0] as { url: string }).url).toBe(`https://txquince.com/pay/b/${rows[0].id}`);
     expect(rows[0]).toMatchObject({
       status: "open",
       amount_cents: 150000,
@@ -122,17 +122,21 @@ describe("POST /api/admin/bookings/balance-link", () => {
     const bookingId = await seedBooking();
     const r1 = await POST(req({ bookingId, amountUsd: 500, lang: "en", sendEmail: false }));
     expect(r1.status).toBe(200);
+    const url1 = ((await r1.json()) as { url: string }).url;
+    expect(url1).toMatch(/^https:\/\/txquince\.com\/pay\/b\/[0-9a-f-]+$/i);
     expect(stripeCalls.created).toHaveLength(1);
 
     const r2 = await POST(req({ bookingId, amountUsd: 500, lang: "en", sendEmail: false }));
     expect(r2.status).toBe(200);
-    expect(((await r2.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_bal_1");
+    expect(((await r2.json()) as { url: string }).url).toBe(url1);
     expect(stripeCalls.created).toHaveLength(1);
 
     const r3 = await POST(req({ bookingId, amountUsd: 750, lang: "en", sendEmail: false }));
     expect(r3.status).toBe(200);
     expect(stripeCalls.expired).toEqual(["cs_bal_1"]);
-    expect(((await r3.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_bal_2");
+    const url3 = ((await r3.json()) as { url: string }).url;
+    expect(url3).toMatch(/^https:\/\/txquince\.com\/pay\/b\/[0-9a-f-]+$/i);
+    expect(url3).not.toBe(url1);
     expect(stripeCalls.created).toHaveLength(2);
   });
 

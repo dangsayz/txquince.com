@@ -144,7 +144,7 @@ export function SendBalanceLink({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      setError("Could not copy automatically — copy the link shown below.");
+      setError("Could not copy automatically — tap Open checkout to copy from the address bar.");
     }
   }
 
@@ -292,7 +292,6 @@ export function SendBalanceLink({
                 Open checkout ↗
               </a>
             </div>
-            <p className="m-0 mt-3 break-all text-xs text-[var(--tq-ink-mute)]">{result.url}</p>
           </div>
         ) : null}
 
