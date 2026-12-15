@@ -155,28 +155,70 @@ export async function sendOperatorEmail(
 }
 
 /** Email #2 → inquirer. Branded acknowledgment. Does NOT promise availability. */
+export type InstantInquiryPay = {
+  url: string;
+  depositUsd: number;
+  eventDate: string;
+  packageName?: string | null;
+};
+
 export async function sendInquirerEmail(
   data: InquiryInput,
+  opts: { instantPay?: InstantInquiryPay | null } = {},
 ): Promise<{ ok: boolean; error?: string }> {
   const resend = getResend();
   if (!resend) return { ok: false, error: "resend-not-configured" };
 
-  const subject = `Thank you — I'll personally reach out within 24 hours · ${site.brand}`;
+  const pay = opts.instantPay ?? null;
+  const depFmt = pay ? `$${pay.depositUsd.toLocaleString("en-US")}` : null;
+  const dateFmt = pay ? formatEventDate(pay.eventDate) : null;
+  const subject = pay
+    ? `Good news — ${dateFmt} is open · ${site.brand}`
+    : `Thank you — I'll personally reach out within 24 hours · ${site.brand}`;
 
   const text = [
     `Hi ${data.name.split(" ")[0]},`,
     "",
     "Thank you for reaching out about your daughter's quinceañera.",
     "",
-    "I'll personally reply within 24 hours to confirm whether your date is open. I take a limited number of celebrations each season, so if your date is already reserved I'll let you know honestly and add you to the cancellation waitlist.",
+    ...(pay
+      ? [
+          `Good news — ${dateFmt} is currently open${pay.packageName ? ` for ${pay.packageName}` : ""}!`,
+          `If you'd like to lock in your date right now without waiting, you can pay your ${depFmt} deposit securely here:`,
+          pay.url,
+          "At checkout you can use Apple Pay, card, or split it into 4 interest-free payments with Afterpay, Klarna, or Affirm. Your Stripe receipt and balance dashboard open immediately.",
+          "",
+          "Have questions first? Just reply to this email — I'll also reach out personally within 24 hours.",
+        ]
+      : [
+          "I'll personally reply within 24 hours to confirm whether your date is open. I take a limited number of celebrations each season, so if your date is already reserved I'll let you know honestly and add you to the cancellation waitlist.",
+        ]),
     "",
     "Talk soon,",
     site.brand,
     `${site.url}`,
     "",
     "— — —",
-    "P.D. (Español): Gracias por escribir. Te responderé personalmente dentro de 24 horas para confirmar si tu fecha está disponible.",
+    pay
+      ? `P.D. (Español): ¡Buenas noticias! Tu fecha (${pay.eventDate}) está disponible. Si deseas apartarla hoy mismo con tu depósito de ${depFmt} (Apple Pay, tarjeta, Afterpay, Klarna o Affirm), usa este enlace seguro: ${pay.url}`
+      : "P.D. (Español): Gracias por escribir. Te responderé personalmente dentro de 24 horas para confirmar si tu fecha está disponible.",
   ].join("\n");
+
+  const payHtml = pay
+    ? `
+        <div style="margin:20px 0;padding:18px 20px;background:#faf7f2;border:1px solid #e6ddd1;border-radius:6px">
+          <p style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:${WINE}">Date currently open</p>
+          <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:${INK}">
+            <strong>${esc(dateFmt ?? pay.eventDate)}</strong> is available${pay.packageName ? ` for <strong>${esc(pay.packageName)}</strong>` : ""}. Want to lock it in right now?
+          </p>
+          <p style="margin:0 0 12px">
+            <a href="${pay.url}" style="display:inline-block;padding:12px 22px;background:${INK};color:#ffffff;text-decoration:none;border-radius:999px;font-size:14px;font-weight:500">Lock in date — Pay ${esc(depFmt ?? "")} deposit →</a>
+          </p>
+          <p style="margin:0;font-size:13px;line-height:1.5;color:#787169">
+            Apple Pay, card, or 4 interest-free payments with <strong>Afterpay, Klarna, or Affirm</strong>. Instant Stripe receipt &amp; balance dashboard included.
+          </p>
+        </div>`
+    : "";
 
   const html = `
   <div style="background:${CREAM};padding:32px 0;font-family:ui-sans-serif,system-ui,Arial,sans-serif">
@@ -187,13 +229,22 @@ export async function sendInquirerEmail(
       <div style="padding:32px">
         <p style="margin:0 0 16px;font-size:16px;color:${INK}">Hi ${esc(data.name.split(" ")[0])},</p>
         <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Thank you for reaching out about your daughter's quinceañera.</p>
+        ${payHtml}
         <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">
-          I'll personally reply <strong style="color:${INK}">within 24 hours</strong> to confirm whether your date is open. I take a limited number of celebrations each season — so if your date is already reserved, I'll tell you honestly and add you to the cancellation waitlist.
+          ${
+            pay
+              ? `Have a question before booking? Just reply to this email — I'll also reach out personally <strong style="color:${INK}">within 24 hours</strong>.`
+              : `I'll personally reply <strong style="color:${INK}">within 24 hours</strong> to confirm whether your date is open. I take a limited number of celebrations each season — so if your date is already reserved, I'll tell you honestly and add you to the cancellation waitlist.`
+          }
         </p>
         <p style="margin:24px 0 4px;font-size:15px;color:${INK}">Talk soon,</p>
         <p style="margin:0;font-size:15px;color:${INK}">${site.brand}</p>
         <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #e6ddd1;font-size:13px;line-height:1.6;color:#8a837b">
-          <em>P.D. (Español):</em> Gracias por escribir. Te responderé personalmente dentro de 24 horas para confirmar si tu fecha está disponible.
+          <em>P.D. (Español):</em> ${
+            pay
+              ? `¡Buenas noticias! Tu fecha está disponible. Si deseas apartarla hoy con tu depósito de ${esc(depFmt ?? "")} (Apple Pay, tarjeta, Afterpay, Klarna o Affirm), usa <a href="${pay.url}" style="color:${WINE}">este enlace seguro</a>.`
+              : "Gracias por escribir. Te responderé personalmente dentro de 24 horas para confirmar si tu fecha está disponible."
+          }
         </p>
       </div>
     </div>
@@ -309,12 +360,20 @@ export async function sendBookingClientEmail(
   const [dueEn, dueEs] = await Promise.all([balanceDue(booking, "en"), balanceDue(booking, "es")]);
   const subject = `Your date is reserved — ${dateStr} · ${site.brand}`;
 
+  const accountUrl = `${site.url}/account`;
+  const accountUrlEs = `${site.url}/es/cuenta`;
+
   const text = [
     `Hi ${firstName},`,
     "",
     `Your date is officially reserved: ${dateStr}.`,
     "",
     `I've received your ${deposit} deposit. It goes toward your total, and the rest is due ${dueEn} before the event. Your day is held just for you — I won't take another celebration on this date.`,
+    "",
+    `View your payment receipt, remaining balance, and due date anytime in your account (sign in with ${booking.email}):`,
+    accountUrl,
+    "",
+    "If you paid with Afterpay, Klarna, or Affirm, your split installments and billing schedule are managed directly in their app — TX Quince has already credited your full deposit above.",
     "",
     "I'll be in touch personally over the next day or two to start planning the details — timeline, locations, and what matters most to your family.",
     "",
@@ -323,7 +382,7 @@ export async function sendBookingClientEmail(
     `${site.url}`,
     "",
     "— — —",
-    `P.D. (Español): ¡Tu fecha está reservada! Recibí tu depósito de ${deposit}; se abona a tu total y el resto se paga ${dueEs} antes del evento. Me pondré en contacto personalmente para planear los detalles.`,
+    `P.D. (Español): ¡Tu fecha está reservada! Recibí tu depósito de ${deposit}; se abona a tu total y el resto se paga ${dueEs} antes del evento. Puedes ver tu recibo y saldo en cualquier momento en ${accountUrlEs} iniciando sesión con este correo.`,
   ].join("\n");
 
   const html = `
@@ -339,13 +398,19 @@ export async function sendBookingClientEmail(
         <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">
           I've received your <strong style="color:${INK}">${esc(deposit)} deposit</strong>. It goes toward your total, and the rest is due ${dueEn} before the event. Your day is held just for you; I won't take another celebration on this date.
         </p>
+        <p style="margin:20px 0">
+          <a href="${accountUrl}" style="display:inline-block;padding:12px 22px;background:${INK};color:#ffffff;text-decoration:none;border-radius:999px;font-size:14px;font-weight:500">View receipt &amp; remaining balance →</a>
+        </p>
+        <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#787169">
+          Sign in with <strong style="color:${INK}">${esc(booking.email)}</strong> anytime to track every payment, open your official Stripe receipt, and pay the remaining balance. Paid with Afterpay, Klarna, or Affirm? Your split installments are managed directly in their app.
+        </p>
         <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">
           I'll reach out personally over the next day or two to start planning the details — timeline, locations, and what matters most to your family.
         </p>
         <p style="margin:24px 0 4px;font-size:15px;color:${INK}">Can't wait to capture her day,</p>
         <p style="margin:0;font-size:15px;color:${INK}">${site.brand}</p>
         <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #e6ddd1;font-size:13px;line-height:1.6;color:#8a837b">
-          <em>P.D. (Español):</em> ¡Tu fecha está reservada! Recibí tu depósito de ${esc(deposit)}; se abona a tu total y el resto se paga ${dueEs} antes del evento. Me pondré en contacto para planear los detalles.
+          <em>P.D. (Español):</em> ¡Tu fecha está reservada! Recibí tu depósito de ${esc(deposit)}; se abona a tu total y el resto se paga ${dueEs} antes del evento. Ve tu recibo y saldo en <a href="${accountUrlEs}" style="color:${WINE}">${accountUrlEs}</a>.
         </p>
       </div>
     </div>

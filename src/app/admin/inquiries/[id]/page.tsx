@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getBookings, getInquiries, getInquiryActivity } from "@/lib/clients-db";
+import { getBookings, getInquiries, getInquiryActivity, getTakenEventDates } from "@/lib/clients-db";
 import { InquiryRecord } from "@/components/admin/InquiryRecord";
 import type { LinkedInquiryBooking } from "@/components/admin/InquiryDepositLink";
 import { requireAdminPage } from "@/lib/require-admin";
@@ -12,11 +12,12 @@ export const dynamic = "force-dynamic";
 
 export default async function InquiryDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage("/admin/inquiries"); // server-side gate; middleware is not enough
-  const [{ id }, inquiries, activity, bookings] = await Promise.all([
+  const [{ id }, inquiries, activity, bookings, takenDates] = await Promise.all([
     params,
     getInquiries(),
     getInquiryActivity(),
     getBookings(),
+    getTakenEventDates(),
   ]);
   const inquiry = inquiries.find((row) => row.id === id);
   if (!inquiry) notFound();
@@ -43,12 +44,17 @@ export default async function InquiryDetail({ params }: { params: Promise<{ id: 
       }
     : null;
 
+  const eventYmd = inquiry.event_date ? inquiry.event_date.slice(0, 10) : null;
+  const dateAvailable = eventYmd ? !takenDates.includes(eventYmd) : null;
+
   return (
     <InquiryRecord
       inquiry={inquiry}
       activity={activity.filter((row) => row.inquiry_id === id)}
       now={new Date()}
       linkedBooking={linkedBooking}
+      dateAvailable={dateAvailable}
+      sourceLabel={origin?.source ?? inquiry.referral ?? null}
       originPanel={<OriginPanel origin={origin} journey={journey} linkTag={inquiry.attribution?.src ?? inquiry.attribution?.ref ?? null} />}
     />
   );

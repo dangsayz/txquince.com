@@ -43,12 +43,9 @@ function buildDepositSms({
 }
 
 /**
- * InquiryDepositLink — 1-click "Send deposit payment link" directly on an
- * inquiry (/admin/inquiries/[id]).
- *
- * Creates a booking + live Stripe Checkout Session for ONLY the deposit amount
- * so the client goes straight to Stripe Checkout (Apple Pay, Card, Afterpay,
- * Klarna, Affirm) with zero login or re-entering info.
+ * InquiryDepositLink — streamlined 1-click deposit payment link control on
+ * /admin/inquiries/[id]. Hides the 4 edit fields behind "Edit date / amount"
+ * when date & deposit are already known so sending takes a single tap.
  */
 export function InquiryDepositLink({
   inquiryId,
@@ -62,6 +59,7 @@ export function InquiryDepositLink({
   unsubscribed = false,
   linkedBooking = null,
   nowMs,
+  embedded = false,
 }: {
   inquiryId: string;
   firstName: string;
@@ -74,6 +72,7 @@ export function InquiryDepositLink({
   unsubscribed?: boolean;
   linkedBooking?: LinkedInquiryBooking | null;
   nowMs: number;
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [eventDate, setEventDate] = useState(linkedBooking?.eventDate || defaultEventDate);
@@ -84,6 +83,7 @@ export function InquiryDepositLink({
     linkedBooking?.totalUsd ? String(linkedBooking.totalUsd) : defaultTotalUsd ? String(defaultTotalUsd) : "",
   );
   const [lang, setLang] = useState<BookLinkLang>(defaultLang);
+  const [editing, setEditing] = useState(!defaultEventDate && !linkedBooking?.eventDate);
   const [busy, setBusy] = useState<"email" | "link" | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,23 +106,25 @@ export function InquiryDepositLink({
       : null,
   );
 
+  const wrapClass = embedded ? "" : "st-card mt-6 px-5 py-5 sm:px-6";
+
   if (linkedBooking && (linkedBooking.status === "paid" || linkedBooking.status === "payment_review")) {
     return (
-      <section aria-labelledby="deposit-link-title" className="st-card mt-6 px-5 py-5 sm:px-6">
+      <div className={wrapClass}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id="deposit-link-title" className="st-h2">
+            <p className="m-0 text-base font-medium text-[var(--tq-ink)]">
               {linkedBooking.status === "paid" ? "✓ Deposit paid" : "Payment received — review needed"}
-            </h2>
+            </p>
             <p className="mt-1 text-sm text-[var(--tq-ink-mute)]">
-              {money(linkedBooking.depositCents / 100)} deposit on record for {linkedBooking.eventDate}.
+              {money(linkedBooking.depositCents / 100)} deposit on record for {linkedBooking.eventDate}. Client can view her receipt &amp; balance anytime on her account.
             </p>
           </div>
           <Link href={`/admin/bookings#${linkedBooking.id}`} className="st-btn">
             View in Bookings →
           </Link>
         </div>
-      </section>
+      </div>
     );
   }
 
@@ -132,10 +134,12 @@ export function InquiryDepositLink({
 
   async function generate(sendEmail: boolean) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+      setEditing(true);
       setError("Pick an event date first.");
       return;
     }
     if (!Number.isFinite(parsedDeposit) || parsedDeposit < 1) {
+      setEditing(true);
       setError("Enter a deposit amount (at least $1).");
       return;
     }
@@ -172,6 +176,7 @@ export function InquiryDepositLink({
         emailed: Boolean(data.emailed),
         justCreated: true,
       });
+      setEditing(false);
       router.refresh();
     } catch {
       setError("Could not create the payment link. Check your connection and try again.");
@@ -212,85 +217,8 @@ export function InquiryDepositLink({
     : "";
 
   return (
-    <section aria-labelledby="deposit-link-title" className="st-card mt-6 px-5 py-5 sm:px-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="deposit-link-title" className="st-h2">Send deposit payment link</h2>
-        <span className="text-[13px] font-medium text-[var(--tq-ink-mute)]">
-          Apple Pay · Card · Afterpay · Klarna · Affirm
-        </span>
-      </div>
-      <p className="mt-1 max-w-[46rem] text-sm text-[var(--tq-ink-mute)]">
-        Opens a live Stripe Checkout link for <strong>just the deposit</strong> — {firstName} taps straight into checkout with zero login. Once she pays, her booking marks <strong>Paid</strong> and you get notified immediately.
-      </p>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
-          <span>Event date</span>
-          <input
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            disabled={busy !== null}
-            className="st-input"
-          />
-        </label>
-
-        <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
-          <span>Deposit now ($)</span>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            inputMode="numeric"
-            value={depositStr}
-            onChange={(e) => setDepositStr(e.target.value)}
-            disabled={busy !== null}
-            placeholder="500"
-            className="st-input"
-          />
-        </label>
-
-        <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
-          <span>Package total ($)</span>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            inputMode="numeric"
-            value={totalStr}
-            onChange={(e) => setTotalStr(e.target.value)}
-            disabled={busy !== null}
-            placeholder="Optional"
-            className="st-input"
-          />
-        </label>
-
-        <div className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
-          <span>Language</span>
-          <div role="group" aria-label="Payment link language" className="flex gap-1.5">
-            <button
-              type="button"
-              disabled={busy !== null}
-              aria-pressed={lang === "en"}
-              onClick={() => setLang("en")}
-              className="st-filter"
-            >
-              English
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null}
-              aria-pressed={lang === "es"}
-              onClick={() => setLang("es")}
-              className="st-filter"
-            >
-              Español
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-3">
+    <div className={wrapClass}>
+      <div className="flex flex-wrap items-center gap-3">
         {!unsubscribed ? (
           <button
             type="button"
@@ -298,7 +226,11 @@ export function InquiryDepositLink({
             onClick={() => generate(true)}
             className="st-btn"
           >
-            {busy === "email" ? "Creating & emailing…" : `Email ${depositLabel} deposit link`}
+            {busy === "email"
+              ? "Sending link…"
+              : result
+                ? `Resend ${depositLabel} deposit link`
+                : `Approve & Send ${depositLabel} Deposit Link`}
           </button>
         ) : null}
         <button
@@ -307,35 +239,103 @@ export function InquiryDepositLink({
           onClick={() => generate(false)}
           className={unsubscribed ? "st-btn" : "st-btn-ghost bg-white"}
         >
-          {busy === "link" ? "Creating link…" : "Create link to copy / text"}
+          {busy === "link" ? "Creating…" : "Copy / text link only"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          className="text-sm text-[var(--tq-ink-mute)] underline underline-offset-4 hover:text-[var(--tq-ink)]"
+        >
+          {editing ? "Hide edit" : `Edit (${eventDate || "set date"} · ${depositLabel} · ${lang.toUpperCase()})`}
         </button>
       </div>
 
+      {editing ? (
+        <div className="mt-4 grid gap-3 rounded-[var(--tq-radius-sm)] border border-[var(--tq-surface-2)] bg-[var(--tq-canvas)] p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
+            <span>Event date</span>
+            <input
+              type="date"
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              disabled={busy !== null}
+              className="st-input"
+            />
+          </label>
+
+          <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
+            <span>Deposit now ($)</span>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={depositStr}
+              onChange={(e) => setDepositStr(e.target.value)}
+              disabled={busy !== null}
+              placeholder="500"
+              className="st-input"
+            />
+          </label>
+
+          <label className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
+            <span>Package total ($)</span>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={totalStr}
+              onChange={(e) => setTotalStr(e.target.value)}
+              disabled={busy !== null}
+              placeholder="Optional"
+              className="st-input"
+            />
+          </label>
+
+          <div className="grid gap-1 text-[13px] text-[var(--tq-ink-mute)]">
+            <span>Language</span>
+            <div role="group" aria-label="Payment link language" className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={busy !== null}
+                aria-pressed={lang === "en"}
+                onClick={() => setLang("en")}
+                className="st-filter"
+              >
+                English
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null}
+                aria-pressed={lang === "es"}
+                onClick={() => setLang("es")}
+                className="st-filter"
+              >
+                Español
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {result ? (
-        <div role="status" className="mt-4 rounded-[var(--tq-radius-sm)] border border-[var(--tq-surface-2)] bg-[var(--tq-canvas)] p-4">
+        <div role="status" className="mt-4 rounded-[var(--tq-radius-sm)] border border-[var(--tq-surface-2)] bg-[var(--tq-canvas)] p-3.5">
           <p className="m-0 text-sm font-medium text-[var(--tq-ink)]">
             {result.justCreated
               ? result.emailed
-                ? `✓ Emailed ${money(result.depositCents / 100)} Stripe deposit link to ${firstName}.`
-                : `✓ Live ${money(result.depositCents / 100)} Stripe deposit link ready (valid 24 hours).`
-              : `Active ${money(result.depositCents / 100)} Stripe deposit link ready:`}
+                ? `✓ Emailed ${money(result.depositCents / 100)} deposit link to ${firstName} (Apple Pay · Afterpay · Klarna · Affirm).`
+                : `✓ Live ${money(result.depositCents / 100)} deposit link ready.`
+              : `Active ${money(result.depositCents / 100)} deposit link ready:`}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => copyUrl(result.url)}
               className="st-btn"
             >
-              {copied ? "Copied ✓" : "Copy payment link"}
+              {copied ? "Copied ✓" : "Copy link"}
             </button>
-            {phoneDigits ? (
-              <a
-                href={`sms:+${phoneDigits}?&body=${encodeURIComponent(smsText)}`}
-                className="st-btn-ghost bg-white"
-              >
-                Text payment link
-              </a>
-            ) : null}
             {phoneDigits ? (
               <a
                 href={`https://wa.me/${phoneDigits}?text=${encodeURIComponent(smsText)}`}
@@ -346,13 +346,21 @@ export function InquiryDepositLink({
                 WhatsApp link ↗
               </a>
             ) : null}
+            {phoneDigits ? (
+              <a
+                href={`sms:+${phoneDigits}?&body=${encodeURIComponent(smsText)}`}
+                className="st-btn-ghost bg-white"
+              >
+                Text link
+              </a>
+            ) : null}
             <a
               href={result.url}
               target="_blank"
               rel="noopener noreferrer"
               className="st-btn-ghost bg-white"
             >
-              Open checkout ↗
+              Preview ↗
             </a>
           </div>
         </div>
@@ -363,6 +371,6 @@ export function InquiryDepositLink({
           {error}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }

@@ -23,7 +23,7 @@ export type BalancePayCopy = {
  */
 export function BalancePay({ id, token, remainingCents, copy }: {
   id: string;
-  token: string;
+  token?: string | null;
   remainingCents: number;
   copy: BalancePayCopy;
 }) {
@@ -40,10 +40,13 @@ export function BalancePay({ id, token, remainingCents, copy }: {
     setBusy(true);
     setError(null);
     try {
+      const payload: { id: string; t?: string; amountCents?: number } = { id };
+      if (token) payload.t = token;
+      if (amountCents !== undefined) payload.amountCents = amountCents;
       const res = await fetch("/api/booking/balance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(amountCents === undefined ? { id, t: token } : { id, t: token, amountCents }),
+        body: JSON.stringify(payload),
       });
       const j = (await res.json().catch(() => ({}))) as { url?: string; error?: string; paidInFull?: boolean };
       if (j.paidInFull) return window.location.reload();

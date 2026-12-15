@@ -49,8 +49,13 @@ export type AccountBooking = {
   state: AccountBookingState;
   eventDate: string;
   tier: string | null;
+  /** Human-readable package label fallback when tier is absent (e.g. direct deposit links). */
+  packageName?: string | null;
+  /** False for direct deposit-link bookings without a signed contract PDF. */
+  hasAgreement?: boolean;
   lang: "en" | "es";
-  totalUsd: number;
+  /** Null when a deposit-only link was sent without a package total on record yet. */
+  totalUsd: number | null;
   depositCents: number;
   /** Deposit + balance payments received (0 until the deposit is in). */
   paidCents: number;
@@ -92,32 +97,68 @@ type PaymentRow = { booking_id: string; status: string; amount_cents: number; pa
 export function toAccountBooking(row: Row, payments: PaymentRow[], now = Date.now()): AccountBooking | null {
   const meta = (row.metadata ?? {}) as Row;
   const agreement = meta.agreement;
-  if (!isSignedAgreement(agreement)) return null;
+  const hasAgreement = isSignedAgreement(agreement);
   const status = String(row.status);
   const live = status === "pending_payment" && new Date(String(row.expires_at)).getTime() > now;
+  const isPaid = status === "paid" || status === "payment_review";
+  const isDirectDeposit = !hasAgreement && (isPaid || (live && meta.flow === "inquiry-deposit"));
+
+  if (!hasAgreement && !isDirectDeposit) return null;
+
   const state: AccountBookingState =
-    status === "paid" ? "booked" : live ? "approved" : status === "requested" ? "review" : "closed";
+    isPaid ? "booked" : live ? "approved" : status === "requested" ? "review" : "closed";
 
   const mine = payments.filter((p) => p.booking_id === row.id);
   const deposit = Number(row.deposit_amount_cents) || 0;
-  const balance = balanceCentsFrom(agreement.balanceUsd) ?? 0;
   const balancePaid = paidCents(mine);
   const eventDate = String(row.event_date);
-  const dueDays = typeof agreement.balanceDueDays === "number" ? agreement.balanceDueDays : null;
+
+  let totalUsd: number | null;
+  let balance: number;
+  let dueDays: number | null;
+  let lang: "en" | "es";
+  let payToken: string | null;
+
+  if (hasAgreement) {
+    totalUsd = agreement.totalUsd;
+    balance = balanceCentsFrom(agreement.balanceUsd) ?? 0;
+    dueDays = typeof agreement.balanceDueDays === "number" ? agreement.balanceDueDays : null;
+    lang = agreement.lang === "es" ? "es" : "en";
+    payToken = state === "approved" || state === "booked" ? agreement.payToken ?? null : null;
+  } else {
+    const rawTotal = typeof meta.total_usd === "number" && Number.isFinite(meta.total_usd) && meta.total_usd > 0 ? meta.total_usd : null;
+    totalUsd = rawTotal;
+    const rawBal = typeof meta.balance_usd === "number" && Number.isFinite(meta.balance_usd) && meta.balance_usd >= 0 ? meta.balance_usd : null;
+    balance =
+      rawBal !== null
+        ? Math.round(rawBal * 100)
+        : rawTotal !== null
+          ? Math.max(0, Math.round(rawTotal * 100) - deposit)
+          : 0;
+    dueDays = typeof meta.balance_due_days === "number" && Number.isFinite(meta.balance_due_days) ? meta.balance_due_days : null;
+    lang = meta.language === "es" ? "es" : "en";
+    payToken =
+      (state === "approved" || state === "booked") && typeof meta.pay_token === "string"
+        ? meta.pay_token
+        : null;
+  }
+
   return {
     id: String(row.id),
     state,
     eventDate,
     tier: typeof meta.tier === "string" ? meta.tier : null,
-    lang: agreement.lang === "es" ? "es" : "en",
-    totalUsd: agreement.totalUsd,
+    packageName: typeof meta.package_name === "string" && meta.package_name.trim() ? meta.package_name.trim() : null,
+    hasAgreement,
+    lang,
+    totalUsd,
     depositCents: deposit,
     paidCents: state === "booked" ? deposit + balancePaid : 0,
-    leftCents: state === "booked" ? Math.max(0, balance - balancePaid) : 0,
+    leftCents: state === "booked" && totalUsd !== null ? Math.max(0, balance - balancePaid) : 0,
     balanceDueDays: dueDays,
-    balanceDueDate: balanceDueYmd(eventDate, dueDays),
+    balanceDueDate: totalUsd !== null ? balanceDueYmd(eventDate, dueDays) : null,
     processing: mine.some((p) => p.status === "processing"),
-    payToken: state === "approved" || state === "booked" ? agreement.payToken ?? null : null,
+    payToken,
     payments:
       state === "booked"
         ? [
