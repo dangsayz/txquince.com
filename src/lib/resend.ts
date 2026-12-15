@@ -692,38 +692,74 @@ export async function sendReservationRequestClientEmail(
 export async function sendDepositLinkEmail(
   booking: BookingRecord,
   checkoutUrl: string,
+  lang: "en" | "es" = "en",
 ): Promise<{ ok: boolean; error?: string }> {
   const resend = getResend();
   if (!resend) return { ok: false, error: "resend-not-configured" };
 
-  const firstName = booking.name.split(" ")[0] || "there";
-  const dateStr = formatEventDate(booking.event_date);
+  const es = lang === "es";
+  const firstName = booking.name.split(" ")[0] || (es ? "hola" : "there");
+  const dateStr = es
+    ? new Date(`${booking.event_date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-MX", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : formatEventDate(booking.event_date);
   const tier = await tierLabel(booking);
+  const meta = (booking.metadata ?? {}) as Record<string, unknown>;
+  const pkgName = (typeof meta.package_name === "string" && meta.package_name.trim()) || (tier && tier !== "—" ? tier : "");
   const deposit = (booking.deposit_amount_cents / 100).toLocaleString("en-US", {
     style: "currency",
     currency: (booking.currency || "usd").toUpperCase(),
     maximumFractionDigits: 0,
   });
 
-  const dueEn = await balanceDue(booking, "en");
-  const subject = `${firstName}, here's your link to lock in ${dateStr}`;
+  const due = await balanceDue(booking, lang);
+  const subject = es
+    ? `${firstName}, aquí tienes tu enlace para apartar el ${dateStr}`
+    : `${firstName}, here's your link to lock in ${dateStr}`;
 
-  const text = [
-    `Hi ${firstName},`,
-    "",
-    `Your date is open and yours to claim — here's the secure link to place your ${deposit} deposit and reserve ${dateStr}${tier && tier !== "—" ? ` (${tier})` : ""}:`,
-    "",
-    checkoutUrl,
-    "",
-    `The deposit goes toward your total, and the rest is due ${dueEn} before the event. This link holds your date for the next 24 hours.`,
-    "",
-    "Can't wait to tell her story,",
-    site.brand,
-  ].join("\n");
+  const text = es
+    ? [
+        `Hola ${firstName},`,
+        "",
+        `Tu fecha está disponible — aquí tienes tu enlace seguro para pagar tu depósito de ${deposit} y apartar el ${dateStr}${pkgName ? ` (${pkgName})` : ""}:`,
+        "",
+        checkoutUrl,
+        "",
+        "Al pagar puedes usar Apple Pay, tarjeta, o dividir tu depósito en pagos más pequeños con Afterpay, Klarna o Affirm si calificas.",
+        `Tu depósito se abona a tu total, y el resto se paga ${due} antes del evento. Este enlace aparta tu fecha por las próximas 24 horas.`,
+        "",
+        "Nos dará muchísimo gusto acompañarte,",
+        site.brand,
+      ].join("\n")
+    : [
+        `Hi ${firstName},`,
+        "",
+        `Your date is open and yours to claim — here's the secure link to place your ${deposit} deposit and reserve ${dateStr}${pkgName ? ` (${pkgName})` : ""}:`,
+        "",
+        checkoutUrl,
+        "",
+        "At checkout you can pay with Apple Pay, card, or split your deposit into smaller payments with Afterpay, Klarna or Affirm if you qualify.",
+        `The deposit goes toward your total, and the rest is due ${due} before the event. This link holds your date for the next 24 hours.`,
+        "",
+        "Can't wait to tell her story,",
+        site.brand,
+      ].join("\n");
 
-  const bodyHtml = `
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Your date is open and yours to claim. Here&apos;s your secure link to place your <strong style="color:${INK}">${esc(deposit)} deposit</strong> and reserve <strong style="color:${INK}">${esc(dateStr)}</strong>${tier && tier !== "—" ? ` (${esc(tier)})` : ""}.</p>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">The deposit goes toward your total, and the rest is due ${dueEn} before the event.</p>
+  const bodyHtml = es
+    ? `
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Tu fecha está disponible. Aquí tienes tu enlace seguro para pagar tu <strong style="color:${INK}">depósito de ${esc(deposit)}</strong> y apartar el <strong style="color:${INK}">${esc(dateStr)}</strong>${pkgName ? ` (${esc(pkgName)})` : ""}.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Al pagar puedes usar <strong style="color:${INK}">Apple Pay, tarjeta, o dividir tu depósito en pagos con Afterpay, Klarna o Affirm</strong> si calificas.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Tu depósito se abona a tu total, y el resto se paga ${esc(due)} antes del evento.</p>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#8c7d69">Este enlace aparta tu fecha por las próximas 24 horas.</p>`
+    : `
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Your date is open and yours to claim. Here&apos;s your secure link to place your <strong style="color:${INK}">${esc(deposit)} deposit</strong> and reserve <strong style="color:${INK}">${esc(dateStr)}</strong>${pkgName ? ` (${esc(pkgName)})` : ""}.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">At checkout you can pay with <strong style="color:${INK}">Apple Pay, card, or split your deposit with Afterpay, Klarna or Affirm</strong> if you qualify.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">The deposit goes toward your total, and the rest is due ${esc(due)} before the event.</p>
     <p style="margin:0;font-size:14px;line-height:1.7;color:#8c7d69">This link holds your date for the next 24 hours.</p>`;
 
   try {
@@ -737,7 +773,7 @@ export async function sendDepositLinkEmail(
         firstName,
         bodyHtml,
         ctaUrl: checkoutUrl,
-        ctaLabel: `Place your ${deposit} deposit`,
+        ctaLabel: es ? `Pagar depósito de ${deposit}` : `Pay ${deposit} deposit`,
       }),
     });
     if (error) return { ok: false, error: String(error.message ?? error) };
