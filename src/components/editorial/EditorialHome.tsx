@@ -23,12 +23,10 @@ import { BAND_VIDEO, DETAILS, FEATURE_STILL, HERO, JOURNAL_PHOTO, JOURNAL_PHOTO_
 import { LazyVideo } from "./LazyVideo";
 import { Favorites } from "./Favorites";
 import { Promises, Steps } from "./Story";
-import { SocialIcon } from "@/components/SocialIcon";
+import { PaymentPlanShop } from "./PaymentPlanShop";
 import { VenueStrip } from "@/components/venue-strip/VenueStrip";
 import type { Favorite } from "@/lib/favorites";
 import { useScenes } from "./scenes";
-import { CONTACT_EVENT, whatsappHref } from "@/lib/contact";
-import { trackEvent } from "@/components/Tracker";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { QuinceNetworkPromo } from "@/components/promo/QuinceNetworkPromo";
 import { ReviewStrip } from "@/components/review/ReviewStrip";
@@ -44,7 +42,7 @@ import "./editorial.css";
  * The page renders complete without JavaScript and before the animation code
  * loads (it is fetched after the page has loaded), so nothing is hidden at
  * first paint and nothing shifts. Section ids stay the ones the header, dock
- * and other pages link to: #top, #editorial, #cinema, #archive,
+ * and other pages link to: #top, #payment-plan, #editorial, #cinema, #archive,
  * #commissions (with #intake inside), #questions and #where-we-work.
  */
 export function EditorialHome({
@@ -81,16 +79,16 @@ export function EditorialHome({
   const { setDockHidden } = useShell();
   const { lang } = useSite();
   const [intakeOnScreen, setIntakeOnScreen] = useState(false);
+  const [shopOnScreen, setShopOnScreen] = useState(false);
   const [heroOnScreen, setHeroOnScreen] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
+  const shopRef = useRef<HTMLElement>(null);
   const intakeRef = useRef<HTMLDivElement>(null);
   useScenes(rootRef);
 
   // The mobile dock (Available · Reserve Your Date) stays out of the way while
-  // the hero is on screen, which has its own Reserve button: the first screen
-  // shows one call to action, not three. It slides in once the hero is mostly
-  // scrolled past, and steps aside again while the booking panel is on screen
-  // (the panel has its own total · Next bar).
+  // the hero, instant payment-plan shop, or bottom booking panel is on screen
+  // so floating buttons never overlap checkout controls.
   useEffect(() => {
     const hero = rootRef.current?.querySelector("#top");
     if (!hero) return;
@@ -99,6 +97,15 @@ export function EditorialHome({
       rootMargin: "0px 0px -60% 0px",
     });
     io.observe(hero);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = shopRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setShopOnScreen(e.isIntersecting), {
+      rootMargin: "0px 0px -25% 0px",
+    });
+    io.observe(el);
     return () => io.disconnect();
   }, []);
   useEffect(() => {
@@ -111,13 +118,14 @@ export function EditorialHome({
     return () => io.disconnect();
   }, []);
   useEffect(() => {
-    setDockHidden(heroOnScreen || intakeOnScreen);
-  }, [heroOnScreen, intakeOnScreen, setDockHidden]);
+    setDockHidden(heroOnScreen || shopOnScreen || intakeOnScreen);
+  }, [heroOnScreen, shopOnScreen, intakeOnScreen, setDockHidden]);
   useEffect(() => () => setDockHidden(false), [setDockHidden]);
 
   return (
     <div ref={rootRef} className="ed">
       <Hero overrides={overrides} clip={heroClip} />
+      <PaymentPlanShop ref={shopRef} />
       {/* Proof, then the price, then how to book: the browsing sections
           (venues, galleries, blog) come after the questions. */}
       <VenueStrip lang={lang} galleries={work.length ? work : galleries} />
@@ -135,7 +143,7 @@ export function EditorialHome({
       <Statement />
       <JournalRow journal={journal} />
       <WhereWeWork cities={cities} />
-      <WhatsAppFloat lang={lang} hidden={intakeOnScreen} />
+      <WhatsAppFloat lang={lang} hidden={shopOnScreen || intakeOnScreen} />
       <QuinceNetworkPromo lang={lang} />
     </div>
   );
@@ -186,37 +194,11 @@ function Hero({ overrides, clip }: { overrides: HomeOverrides; clip: Clip | null
             </span>
           </h1>
           <div className="ed-hero__foot">
-            {/* To the package list: on the homepage it is the only package picker. */}
-            <a href={homeHref("#commissions")} className="ed-btn ed-btn--light">
+            <a href={homeHref("#payment-plan")} className="ed-btn ed-btn--light">
               {e.reserve}
             </a>
-            <a
-              href={whatsappHref(lang)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ed-btn ed-btn--glass"
-              onClick={() => trackEvent(CONTACT_EVENT.whatsapp, "hero")}
-            >
-              <SocialIcon name="whatsapp" /> {e.heroWhatsapp}
-            </a>
           </div>
-          <ul className="ed-hero__social">
-            <li>
-              <a href={site.social.youtube} target="_blank" rel="noopener noreferrer">
-                <SocialIcon name="youtube" /> {e.heroFilms}
-              </a>
-            </li>
-            <li>
-              <a href={site.social.instagram} target="_blank" rel="noopener noreferrer">
-                <SocialIcon name="instagram" /> @txquince
-              </a>
-            </li>
-          </ul>
-          <ul className="ed-hero__facts">
-            {[...e.heroNote(money(bothFloor)).split(" · "), t.editorial.principles[1].title].map((fact) => (
-              <li key={fact}>{fact}</li>
-            ))}
-          </ul>
+          <p className="ed-hero__sub">{e.heroNote(money(bothFloor), book.depositPercent)}</p>
         </div>
       </div>
     </section>
