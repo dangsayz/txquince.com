@@ -23,7 +23,7 @@ import { BAND_VIDEO, DETAILS, FEATURE_STILL, HERO, JOURNAL_PHOTO, JOURNAL_PHOTO_
 import { LazyVideo } from "./LazyVideo";
 import { Favorites } from "./Favorites";
 import { Promises, Steps } from "./Story";
-import { PaymentPlanShop } from "./PaymentPlanShop";
+import { PaymentPlanPopout, PaymentPlanRibbon, type PopoutMode } from "./PaymentPlanShop";
 import { VenueStrip } from "@/components/venue-strip/VenueStrip";
 import type { Favorite } from "@/lib/favorites";
 import { useScenes } from "./scenes";
@@ -79,15 +79,14 @@ export function EditorialHome({
   const { setDockHidden } = useShell();
   const { lang } = useSite();
   const [intakeOnScreen, setIntakeOnScreen] = useState(false);
-  const [shopOnScreen, setShopOnScreen] = useState(false);
   const [heroOnScreen, setHeroOnScreen] = useState(true);
+  const [popoutMode, setPopoutMode] = useState<PopoutMode>("pill");
   const rootRef = useRef<HTMLDivElement>(null);
-  const shopRef = useRef<HTMLElement>(null);
   const intakeRef = useRef<HTMLDivElement>(null);
   useScenes(rootRef);
 
   // The mobile dock (Available · Reserve Your Date) stays out of the way while
-  // the hero, instant payment-plan shop, or bottom booking panel is on screen
+  // the hero, expanded quick-pay pop-out, or bottom booking panel is on screen
   // so floating buttons never overlap checkout controls.
   useEffect(() => {
     const hero = rootRef.current?.querySelector("#top");
@@ -100,15 +99,6 @@ export function EditorialHome({
     return () => io.disconnect();
   }, []);
   useEffect(() => {
-    const el = shopRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setShopOnScreen(e.isIntersecting), {
-      rootMargin: "0px 0px -25% 0px",
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  useEffect(() => {
     const el = intakeRef.current;
     if (!el) return;
     const io = new IntersectionObserver(([e]) => setIntakeOnScreen(e.isIntersecting), {
@@ -118,14 +108,14 @@ export function EditorialHome({
     return () => io.disconnect();
   }, []);
   useEffect(() => {
-    setDockHidden(heroOnScreen || shopOnScreen || intakeOnScreen);
-  }, [heroOnScreen, shopOnScreen, intakeOnScreen, setDockHidden]);
+    setDockHidden(heroOnScreen || intakeOnScreen || popoutMode === "checkout");
+  }, [heroOnScreen, intakeOnScreen, popoutMode, setDockHidden]);
   useEffect(() => () => setDockHidden(false), [setDockHidden]);
 
   return (
     <div ref={rootRef} className="ed">
       <Hero overrides={overrides} clip={heroClip} />
-      <PaymentPlanShop ref={shopRef} />
+      <PaymentPlanRibbon onOpen={() => setPopoutMode("checkout")} />
       {/* Proof, then the price, then how to book: the browsing sections
           (venues, galleries, blog) come after the questions. */}
       <VenueStrip lang={lang} galleries={work.length ? work : galleries} />
@@ -143,7 +133,12 @@ export function EditorialHome({
       <Statement />
       <JournalRow journal={journal} />
       <WhereWeWork cities={cities} />
-      <WhatsAppFloat lang={lang} hidden={shopOnScreen || intakeOnScreen} />
+      <WhatsAppFloat lang={lang} hidden={intakeOnScreen || popoutMode === "checkout"} />
+      <PaymentPlanPopout
+        mode={popoutMode}
+        onModeChange={setPopoutMode}
+        hidden={intakeOnScreen}
+      />
       <QuinceNetworkPromo lang={lang} />
     </div>
   );
@@ -194,7 +189,7 @@ function Hero({ overrides, clip }: { overrides: HomeOverrides; clip: Clip | null
             </span>
           </h1>
           <div className="ed-hero__foot">
-            <a href={homeHref("#payment-plan")} className="ed-btn ed-btn--light">
+            <a href={homeHref("#commissions")} className="ed-btn ed-btn--light">
               {e.reserve}
             </a>
           </div>
