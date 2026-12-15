@@ -451,8 +451,10 @@ export default async function BookingPage({
               </section>
             ))}
             <div className="tq-agreement__sig">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={agreement.signature} alt="" width={300} height={100} />
+              {agreement.signature ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={agreement.signature} alt="" width={300} height={100} />
+              ) : null}
               <p className="tq-mono" style={{ margin: 0 }}>
                 {c.signed(agreement.signedName, signedWhen)}
               </p>

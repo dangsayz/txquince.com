@@ -423,34 +423,17 @@
   .ed-feature__track { padding-block: 16svh; }
 }
 
-/* Hero: WhatsApp as the second action (same square button, outlined), then
-   the films and Instagram pills, then three short facts. */
-.ed-btn--glass { gap: 10px; background: rgba(0, 0, 0, 0.28); color: #ffffff; border-color: rgba(255, 255, 255, 0.8); }
-.ed-btn--glass:hover { background: #ffffff; color: #000000; }
+/* Hero: one primary CTA and one calm payment-plan subline. */
 .ed-hero__foot { animation: ed-settle-up 0.9s var(--tq-ease) 0.35s both; }
-/* The films (YouTube) and Instagram, one tap from the first screen. */
-.ed-hero__social { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: -8px 0 0 !important; animation: ed-settle-up 0.9s var(--tq-ease) 0.4s both; }
-.ed-hero__social a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(0, 0, 0, 0.28);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-  transition: background-color var(--tq-dur-fast) var(--tq-ease), border-color var(--tq-dur-fast) var(--tq-ease);
+.ed-hero__sub {
+  margin: -10px 0 0 !important;
+  max-width: 52ch;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+  animation: ed-settle-up 0.9s var(--tq-ease) 0.42s both;
 }
-.ed-hero__social a:hover { background: rgba(0, 0, 0, 0.45); border-color: #ffffff; }
-/* Each fact carries a hairline on its left; the list is pulled left and
-   clipped, so the first fact on every row shows none. */
-.ed-hero__facts { display: flex; flex-wrap: wrap; gap: 6px 0; overflow: hidden; margin: -8px 0 0 -13px !important; font-size: 1rem; line-height: 1.4; color: #ffffff; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5); animation: ed-settle-up 0.9s var(--tq-ease) 0.45s both; }
-.ed-hero__facts li { white-space: nowrap; padding: 0 12px; margin-left: -1px; border-left: 1px solid rgba(255, 255, 255, 0.6); }
 @keyframes ed-settle-up {
   from { transform: translateY(18px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
@@ -463,8 +446,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ed-hero__foot,
-  .ed-hero__social,
-  .ed-hero__facts,
+  .ed-hero__sub,
   .ed-hero__media img { animation: none; }
 }
 

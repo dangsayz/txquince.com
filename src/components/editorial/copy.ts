@@ -9,7 +9,8 @@ export const ED = {
     menu: "Menu",
     close: "Close",
     heroLines: ["Every", "moment of", "her XV"],
-    heroNote: (both: string) => `Photo + video from ${both} · We reply within a day`,
+    heroNote: (both: string, pct: number) =>
+      `Photo + film from ${both} · Split your ${pct}% deposit in 4 interest-free payments`,
     heroFilms: "Watch our films on YouTube",
     heroWhatsapp: "Chat on WhatsApp",
     statement: { label: "The studio", title: "Fifteen, forever." },
@@ -89,7 +90,8 @@ export const ED = {
     menu: "Menú",
     close: "Cerrar",
     heroLines: ["Cada", "momento de", "sus XV"],
-    heroNote: (both: string) => `Foto y video desde ${both} · Respondemos en un día`,
+    heroNote: (both: string, pct: number) =>
+      `Foto y video desde ${both} · Divide tu depósito del ${pct}% en 4 pagos sin intereses`,
     heroFilms: "Mira nuestros videos en YouTube",
     heroWhatsapp: "Escríbenos por WhatsApp",
     statement: { label: "El estudio", title: "Quince, para siempre." },

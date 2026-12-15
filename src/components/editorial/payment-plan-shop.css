@@ -1,0 +1,488 @@
+/* ==========================================================================
+   PaymentPlanShop — e-commerce payment plan & instant booking storefront
+   right below the editorial hero. Matches TX Quince's monochrome editorial
+   palette (#fff / #f7f7f5 / #101010 / #e6e6e6) with familiar retail checkout
+   clarity (package selector cards, 4-payment breakdown, live availability,
+   order summary, and 1-click Stripe Checkout).
+   ========================================================================== */
+
+.pp {
+  padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 8vw, 108px);
+  background: #ffffff;
+  border-bottom: 1px solid var(--ed-line);
+}
+
+.pp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 68ch;
+}
+
+.pp-eyebrow {
+  font-family: var(--ed-display);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ed-mute);
+}
+
+.pp-sub {
+  color: var(--ed-mute);
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 58ch;
+}
+
+.pp-grid {
+  margin-top: clamp(28px, 4vw, 44px);
+  display: grid;
+  gap: clamp(24px, 3vw, 40px);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .pp-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 440px);
+  }
+}
+
+.pp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.pp-step-label {
+  font-family: var(--ed-display);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ed-ink);
+  margin-bottom: 12px;
+}
+
+/* ---------- Package selector cards (familiar retail radio cards) ---------- */
+.pp-tiers {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .pp-tiers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pp-tier {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid var(--ed-line);
+  border-radius: 2px;
+  text-align: left;
+  color: var(--ed-ink);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pp-tier:hover {
+  border-color: #8a8a8a;
+  background: #fbfbfa;
+}
+
+.pp-tier[aria-checked="true"] {
+  border-color: var(--ed-ink);
+  background: #f8f8f6;
+  box-shadow: inset 0 0 0 1px var(--ed-ink);
+}
+
+.pp-tier__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pp-tier__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-tier__name {
+  font-family: var(--ed-display);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.pp-tier__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  background: var(--ed-ink);
+  color: #ffffff;
+  font-family: var(--ed-display);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.pp-tier__price-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pp-tier__price {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.pp-tier__hours {
+  display: block;
+  font-size: 12px;
+  color: var(--ed-mute);
+}
+
+.pp-tier__bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ed-mute);
+}
+
+.pp-tier__bnpl {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--ed-line);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ed-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-tier__bnpl strong {
+  font-weight: 600;
+}
+
+.pp-tier__bnpl span {
+  color: var(--ed-mute);
+}
+
+/* ---------- 3-step visual payment plan breakdown ---------- */
+.pp-timeline {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: #f7f7f5;
+  border: 1px solid var(--ed-line);
+}
+
+@media (min-width: 640px) {
+  .pp-timeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+.pp-tstep {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pp-tstep__kicker {
+  font-family: var(--ed-display);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ed-mute);
+}
+
+.pp-tstep__amount {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ed-ink);
+  line-height: 1.2;
+}
+
+.pp-tstep__desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ed-mute);
+}
+
+/* ---------- Payment provider badges strip ---------- */
+.pp-methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ed-line);
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ed-ink);
+  white-space: nowrap;
+}
+
+.pp-pill--afterpay {
+  background: #b2fce4;
+  border-color: #8ee5c8;
+  color: #0b241c;
+}
+
+.pp-pill--klarna {
+  background: #ffb3c7;
+  border-color: #f09bb2;
+  color: #1c0b10;
+}
+
+.pp-pill--affirm {
+  background: #eef1ff;
+  border-color: #d2dafc;
+  color: #161d4d;
+}
+
+.pp-methods__note {
+  font-size: 12px;
+  color: var(--ed-mute);
+}
+
+/* ---------- Right column: sticky e-commerce checkout bag ---------- */
+.pp-bag {
+  background: #ffffff;
+  border: 1px solid var(--ed-ink);
+  padding: clamp(20px, 3vw, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (min-width: 1024px) {
+  .pp-bag {
+    position: sticky;
+    top: calc(var(--header-h, 64px) + 20px);
+  }
+}
+
+.pp-bag__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ed-line);
+}
+
+.pp-bag__title {
+  font-family: var(--ed-display);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+
+.pp-bag__meta {
+  font-size: 13px;
+  color: var(--ed-mute);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pp-field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ed-ink);
+}
+
+.pp-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cfcfcf;
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--ed-ink);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.pp-input:focus {
+  outline: 2px solid var(--ed-ink);
+  outline-offset: -1px;
+  border-color: var(--ed-ink);
+}
+
+.pp-avail {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pp-avail--open {
+  color: #166534;
+}
+
+.pp-avail--taken {
+  color: #991b1b;
+}
+
+.pp-summary {
+  padding: 14px;
+  background: #f7f7f5;
+  border: 1px solid var(--ed-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ed-mute);
+}
+
+.pp-row--due {
+  padding-top: 8px;
+  border-top: 1px solid var(--ed-line);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ed-ink);
+}
+
+.pp-bnpl-box {
+  margin-top: 4px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--ed-line);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ed-ink);
+}
+
+.pp-bnpl-box strong {
+  font-weight: 600;
+}
+
+.pp-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ed-mute);
+  cursor: pointer;
+}
+
+.pp-terms input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--ed-ink);
+  flex: none;
+}
+
+.pp-submit {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  border-radius: 0;
+  font-family: var(--ed-display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+}
+
+.pp-submit:hover:not(:disabled) {
+  background: #ffffff;
+  color: #000000;
+}
+
+.pp-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pp-error {
+  margin: 0;
+  padding: 10px 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pp-bag__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ed-mute);
+}
+
+.pp-bag__wa {
+  color: var(--ed-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pp-bag__wa:hover {
+  opacity: 0.65;
+}
