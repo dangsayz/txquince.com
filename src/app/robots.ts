@@ -9,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
         // /api/img/ is the branded image route — it MUST stay crawlable for
         // Google Images (longest-match allow beats the /api/ disallow).
         allow: ["/", "/api/img/"],
-        disallow: ["/admin/", "/api/", "/reserve/success", "/thank-you", "/unsubscribed"],
+        disallow: ["/admin/", "/api/", "/pay/", "/reserve/success", "/thank-you", "/unsubscribed"],
       },
     ],
     sitemap: [`${site.url}/sitemap.xml`, `${site.url}/image-sitemap.xml`],

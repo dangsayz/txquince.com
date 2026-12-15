@@ -27,6 +27,7 @@ import { sendBalanceLinkEmail } from "@/lib/resend";
 import { formatEventDate, type BookingRecord } from "@/lib/booking";
 import { TIER_NAME_EN, type TierId } from "@/lib/commission";
 import { getSiteUrl } from "@/lib/site-url";
+import { balancePayUrl } from "@/lib/pay-link";
 import { site } from "@/content/site";
 
 export const runtime = "nodejs";
@@ -117,10 +118,11 @@ export async function POST(request: Request) {
     } else {
       const leftMs = live.checkout_expires_at ? new Date(live.checkout_expires_at).getTime() - Date.now() : 0;
       if (live.amount_cents === amountCents && live.checkout_url && leftMs > REUSE_MIN_LEFT_MS) {
+        const shortUrl = balancePayUrl(getSiteUrl(), live.id);
         let emailed = false;
         let emailError: string | undefined;
         if (sendEmail) {
-          const mail = await sendBalanceLinkEmail(b, live.checkout_url, amountCents, {
+          const mail = await sendBalanceLinkEmail(b, shortUrl, amountCents, {
             lang,
             remainingAfterCents: remaining !== null ? Math.max(0, remaining - amountCents) : null,
           });
@@ -129,7 +131,7 @@ export async function POST(request: Request) {
         }
         return NextResponse.json({
           ok: true,
-          url: live.checkout_url,
+          url: shortUrl,
           amountCents,
           expiresAt: live.checkout_expires_at,
           emailed,
@@ -255,10 +257,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not open Stripe checkout link. Please try again." }, { status: 502 });
   }
 
+  const shortUrl = balancePayUrl(siteUrl, row.id);
   let emailed = false;
   let emailError: string | undefined;
   if (sendEmail) {
-    const mail = await sendBalanceLinkEmail(b, checkoutUrl, amountCents, {
+    const mail = await sendBalanceLinkEmail(b, shortUrl, amountCents, {
       lang,
       remainingAfterCents: remaining !== null ? Math.max(0, remaining - amountCents) : null,
     });
@@ -272,7 +275,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    url: checkoutUrl,
+    url: shortUrl,
     amountCents,
     expiresAt: expiresIso,
     emailed,

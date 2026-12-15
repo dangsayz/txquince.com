@@ -5,6 +5,8 @@ import type { LinkedInquiryBooking } from "@/components/admin/InquiryDepositLink
 import { requireAdminPage } from "@/lib/require-admin";
 import { summarizeAttribution } from "@/lib/attribution";
 import { getJourney, type Journey } from "@/lib/inquiry-journey";
+import { getSiteUrl } from "@/lib/site-url";
+import { depositPayUrl } from "@/lib/pay-link";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,7 @@ export default async function InquiryDetail({ params }: { params: Promise<{ id: 
     (b) => (b.metadata as Record<string, unknown> | null)?.inquiry_id === inquiry.id && b.status !== "cancelled",
   );
   const matchMeta = (match?.metadata ?? {}) as Record<string, unknown>;
-  const checkout = matchMeta.checkout as { url?: string; expiresAt?: string } | undefined;
+  const checkout = matchMeta.checkout as { url?: string; expiresAt?: string; addressCollected?: boolean } | undefined;
   const linkedBooking: LinkedInquiryBooking | null = match
     ? {
         id: match.id,
@@ -33,7 +35,10 @@ export default async function InquiryDetail({ params }: { params: Promise<{ id: 
         eventDate: match.event_date,
         depositCents: match.deposit_amount_cents,
         totalUsd: typeof matchMeta.total_usd === "number" ? matchMeta.total_usd : null,
-        checkoutUrl: typeof checkout?.url === "string" ? checkout.url : null,
+        checkoutUrl:
+          typeof checkout?.url === "string" && checkout.addressCollected === true
+            ? depositPayUrl(getSiteUrl(), match.id)
+            : null,
         checkoutExpiresAt: typeof checkout?.expiresAt === "string" ? checkout.expiresAt : null,
       }
     : null;

@@ -98,7 +98,7 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
     const body = (await res.json()) as { ok: boolean; url: string; bookingId: string; depositCents: number; emailed: boolean };
     expect(body).toMatchObject({
       ok: true,
-      url: "https://checkout.stripe.com/c/pay/cs_live_1",
+      url: `https://txquince.com/pay/d/${body.bookingId}`,
       depositCents: 50000,
       emailed: true,
     });
@@ -111,7 +111,7 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
     });
     expect(emails.calls).toHaveLength(1);
     expect((emails.calls[0] as { url: string; lang: string })).toMatchObject({
-      url: "https://checkout.stripe.com/c/pay/cs_live_1",
+      url: `https://txquince.com/pay/d/${body.bookingId}`,
       lang: "es",
     });
 
@@ -126,6 +126,9 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
       stripe_checkout_session_id: "cs_live_1",
     });
     expect((bk.metadata as Record<string, unknown>).inquiry_id).toBe(inq.id);
+    expect(((bk.metadata as Record<string, unknown>).checkout as { url: string }).url).toBe(
+      "https://checkout.stripe.com/c/pay/cs_live_1",
+    );
 
     const { data: act } = await db.from("inquiry_activity").select("kind, note").eq("inquiry_id", inq.id);
     expect(act).toHaveLength(1);
@@ -144,6 +147,8 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
       req({ id: inq.id, eventDate: "2027-06-12", depositUsd: 500, totalUsd: 2000, lang: "en", sendEmail: false }),
     );
     expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as { bookingId: string; url: string };
+    expect(firstBody.url).toBe(`https://txquince.com/pay/d/${firstBody.bookingId}`);
     expect(stripeCalls.created).toHaveLength(1);
     expect(emails.calls).toHaveLength(0);
 
@@ -152,16 +157,16 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
       req({ id: inq.id, eventDate: "2027-06-12", depositUsd: 500, totalUsd: 2000, lang: "en", sendEmail: false }),
     );
     expect(second.status).toBe(200);
-    expect(((await second.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_live_1");
+    expect(((await second.json()) as { url: string }).url).toBe(`https://txquince.com/pay/d/${firstBody.bookingId}`);
     expect(stripeCalls.created).toHaveLength(1);
 
-    // Changed deposit to $700 → expires cs_live_1 and opens cs_live_2.
+    // Changed deposit to $700 → expires cs_live_1 and opens cs_live_2 behind the same short booking link.
     const third = await POST(
       req({ id: inq.id, eventDate: "2027-06-12", depositUsd: 700, totalUsd: 2800, lang: "en", sendEmail: false }),
     );
     expect(third.status).toBe(200);
     expect(stripeCalls.expired).toEqual(["cs_live_1"]);
-    expect(((await third.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_live_2");
+    expect(((await third.json()) as { url: string }).url).toBe(`https://txquince.com/pay/d/${firstBody.bookingId}`);
     expect(stripeCalls.created).toHaveLength(2);
     expect(stripeCalls.created[1]).toMatchObject({ amountCents: 70000 });
   });
@@ -175,21 +180,25 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
       .single();
 
     const expiresAt = new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString();
-    await db.from("bookings").insert({
-      name: "Rosa M",
-      email: "rosa@example.com",
-      event_date: "2027-12-18",
-      package: "photo",
-      status: "pending_payment",
-      deposit_amount_cents: 40000,
-      currency: "usd",
-      expires_at: expiresAt,
-      stripe_checkout_session_id: "cs_legacy_no_addr",
-      metadata: {
-        inquiry_id: inq.id,
-        checkout: { id: "cs_legacy_no_addr", url: "https://checkout.stripe.com/c/pay/cs_legacy_no_addr", expiresAt },
-      },
-    });
+    const { data: legacy } = await db
+      .from("bookings")
+      .insert({
+        name: "Rosa M",
+        email: "rosa@example.com",
+        event_date: "2027-12-18",
+        package: "photo",
+        status: "pending_payment",
+        deposit_amount_cents: 40000,
+        currency: "usd",
+        expires_at: expiresAt,
+        stripe_checkout_session_id: "cs_legacy_no_addr",
+        metadata: {
+          inquiry_id: inq.id,
+          checkout: { id: "cs_legacy_no_addr", url: "https://checkout.stripe.com/c/pay/cs_legacy_no_addr", expiresAt },
+        },
+      })
+      .select("id")
+      .single();
 
     const res = await POST(
       req({ id: inq.id, eventDate: "2027-12-18", depositUsd: 400, totalUsd: 1500, lang: "en", sendEmail: false }),
@@ -197,7 +206,7 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
     expect(res.status).toBe(200);
     expect(stripeCalls.expired).toEqual(["cs_legacy_no_addr"]);
     expect(stripeCalls.created).toHaveLength(1);
-    expect(((await res.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_live_1");
+    expect(((await res.json()) as { url: string }).url).toBe(`https://txquince.com/pay/d/${legacy.id}`);
   });
 
   it("refuses already-paid inquiries, unsubscribed email sends, and unauthenticated callers", async () => {
