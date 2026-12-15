@@ -124,4 +124,49 @@ describe("AccountView BNPL & remaining balance documentation", () => {
     expect(html).toContain("Paid by card •••• 4242");
     expect(html).not.toContain('class="acct-bnpl"');
   });
+
+  it("renders a paid $400 direct deposit-link client (no signed agreement) with receipt, Afterpay notice, remaining balance, and balance pay CTA", async () => {
+    const { AccountView } = await import("./AccountDashboard");
+    const html = renderToStaticMarkup(
+      <AccountView
+        lang="en"
+        displayName="Client Mom"
+        email="client@example.com"
+        bookings={[
+          makeBooking({
+            tier: null,
+            packageName: "The Solo",
+            hasAgreement: false,
+            payToken: null,
+            totalUsd: 1500,
+            depositCents: 40000,
+            paidCents: 40000,
+            leftCents: 110000,
+            payments: [
+              {
+                kind: "deposit",
+                amountCents: 40000,
+                paidAt: "2026-12-15T05:30:00Z",
+                paymentIntent: "pi_400_afterpay",
+                method: "stripe",
+                provider: "afterpay",
+                cardLast4: null,
+                receiptUrl: "https://pay.stripe.com/receipts/pi_400_afterpay",
+              },
+            ],
+          }),
+        ]}
+        book={DEFAULT_PRICE_BOOK}
+      />,
+    );
+    expect(html).toContain("The Solo");
+    expect(html).toContain("$1,500");
+    expect(html).toContain("$400");
+    expect(html).toContain("$1,100");
+    expect(html).toContain("Paid with Afterpay");
+    expect(html).toContain("https://pay.stripe.com/receipts/pi_400_afterpay");
+    expect(html).toContain("Pay $1,100 now");
+    expect(html).not.toContain("See your signed agreement");
+    expect(html).not.toContain("/api/account/contract");
+  });
 });

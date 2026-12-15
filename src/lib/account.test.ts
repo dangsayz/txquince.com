@@ -34,8 +34,32 @@ describe("toAccountBooking", () => {
     expect(lapsed).toMatchObject({ state: "closed", payToken: null });
     expect(toAccountBooking(row({ status: "refunded" }), [], NOW)!.state).toBe("closed");
   });
-  it("a booking without a signed agreement is not shown", () => {
-    expect(toAccountBooking(row({ metadata: {} }), [], NOW)).toBeNull();
+  it("paid direct deposit-link bookings appear on /account with balance & receipt; unpaid empty bookings stay hidden", () => {
+    const direct = toAccountBooking(
+      row({
+        deposit_amount_cents: 40000,
+        metadata: {
+          flow: "inquiry-deposit",
+          package_name: "The Solo",
+          total_usd: 1500,
+          balance_usd: 1100,
+          balance_due_days: 14,
+          language: "en",
+        },
+      }),
+      [],
+      NOW,
+    )!;
+    expect(direct).toMatchObject({
+      state: "booked",
+      hasAgreement: false,
+      packageName: "The Solo",
+      totalUsd: 1500,
+      paidCents: 40000,
+      leftCents: 110000,
+      balanceDueDate: "2027-05-01",
+    });
+    expect(toAccountBooking(row({ status: "expired", metadata: {} }), [], NOW)).toBeNull();
   });
   it("processing payment is flagged", () => {
     expect(toAccountBooking(row(), [{ booking_id: "b1", status: "processing", amount_cents: 100 }], NOW)!.processing).toBe(true);

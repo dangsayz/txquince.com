@@ -4,24 +4,28 @@ import { sqliteD1 } from "@/lib/db/sqlite-d1.test-helper";
 
 let raw: ReturnType<typeof sqliteD1>;
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   isDbConfigured: () => true,
   getDb: () => createD1Client(async () => raw),
 }));
 
-import { balancePayUrl, depositPayUrl, isValidStripeCheckoutUrl, resolvePayLink } from "./pay-link";
+import { balancePayUrl, depositPayUrl, inquiryPayUrl, isValidStripeCheckoutUrl, resolvePayLink } from "./pay-link";
 
 beforeEach(() => {
   raw = sqliteD1();
 });
 
 describe("pay-link helpers", () => {
-  it("builds short branded deposit and balance URLs", () => {
+  it("builds short branded deposit, balance, and inquiry URLs", () => {
     expect(depositPayUrl("https://txquince.com/", "11111111-1111-1111-1111-111111111111")).toBe(
       "https://txquince.com/pay/d/11111111-1111-1111-1111-111111111111",
     );
     expect(balancePayUrl("https://txquince.com", "22222222-2222-2222-2222-222222222222")).toBe(
       "https://txquince.com/pay/b/22222222-2222-2222-2222-222222222222",
+    );
+    expect(inquiryPayUrl("https://txquince.com", "33333333-3333-3333-3333-333333333333")).toBe(
+      "https://txquince.com/pay/i/33333333-3333-3333-3333-333333333333",
     );
   });
 

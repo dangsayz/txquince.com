@@ -22,7 +22,11 @@ import { sanitizeAttribution } from "@/lib/attribution";
 import { clientIp } from "@/lib/client-ip";
 import { rateLimiter } from "@/lib/rate-limit";
 import { getPriceBook } from "@/lib/pricing";
-import { momentsDateAllowed } from "@/lib/commission";
+import { momentsDateAllowed, quoteCommission } from "@/lib/commission";
+import { tierName } from "@/lib/price-text";
+import { getTakenEventDates } from "@/lib/clients-db";
+import { inquiryPayUrl } from "@/lib/pay-link";
+import { getSiteUrl } from "@/lib/site-url";
 import { todayInDallas } from "@/lib/plan";
 import { BUDGET_FOR_TIER, describeInquiryPackage, inquiryPackageSchema, servicesForTier } from "@/lib/inquiry-package";
 
@@ -143,20 +147,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let insertedId: string | null = null;
   try {
     const db = getDb();
-    const { error } = await db.from("inquiries").insert({
-      name: data.name,
-      email: data.email,
-      phone: data.phone || null,
-      event_date: data.event_date || null,
-      venue: data.venue || null,
-      services: data.services,
-      budget_range: data.budget_range,
-      referral: data.referral || null,
-      message: data.message || null,
-      attribution: sanitizeAttribution(body.attribution, req.headers.get("user-agent")),
-    });
+    const { data: inserted, error } = await db
+      .from("inquiries")
+      .insert({
+        name: data.name,
+        email: data.email,
+        phone: data.phone || null,
+        event_date: data.event_date || null,
+        venue: data.venue || null,
+        services: data.services,
+        budget_range: data.budget_range,
+        referral: data.referral || null,
+        message: data.message || null,
+        attribution: sanitizeAttribution(body.attribution, req.headers.get("user-agent")),
+      })
+      .select("id")
+      .single();
     if (error) {
       console.error("[inquiry] Supabase insert error:", error.message);
       return NextResponse.json(
@@ -164,6 +173,7 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
     }
+    insertedId = (inserted as { id?: string } | null)?.id ?? null;
   } catch (err) {
     console.error("[inquiry] Supabase exception:", err);
     return NextResponse.json(
@@ -172,10 +182,26 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Zero-click autopilot: if they picked a package and an open future date,
+  // include a 1-tap deposit link (/pay/i/<id>) right in their instant email.
+  let instantPay: { url: string; depositUsd: number; eventDate: string; packageName: string } | null = null;
+  if (insertedId && pkgPick?.success && fields.event_date && fields.event_date >= todayInDallas()) {
+    const taken = await getTakenEventDates().catch(() => null);
+    if (taken && !taken.includes(fields.event_date)) {
+      const q = quoteCommission(book, pkgPick.data.tier, pkgPick.data.add_ons, pkgPick.data.hours);
+      instantPay = {
+        url: inquiryPayUrl(getSiteUrl(), insertedId),
+        depositUsd: q.retainerUsd,
+        eventDate: fields.event_date,
+        packageName: tierName(book, pkgPick.data.tier),
+      };
+    }
+  }
+
   // 6) Emails — the lead is already saved, so email failures don't block success.
   const [op, ack] = await Promise.all([
     sendOperatorEmail(data),
-    sendInquirerEmail(data),
+    sendInquirerEmail(data, { instantPay }),
   ]);
   if (!op.ok) console.error("[inquiry] operator email failed:", op.error);
   if (!ack.ok) console.error("[inquiry] inquirer email failed:", ack.error);

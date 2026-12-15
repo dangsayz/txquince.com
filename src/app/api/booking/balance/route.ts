@@ -31,6 +31,7 @@ import { formatEventDate } from "@/lib/booking";
 import { clientIp } from "@/lib/client-ip";
 import { rateLimiter } from "@/lib/rate-limit";
 import { getSiteUrl } from "@/lib/site-url";
+import { getSignedInUser } from "@/lib/clerk-user";
 import { site } from "@/content/site";
 
 export const runtime = "nodejs";
@@ -39,7 +40,7 @@ export const dynamic = "force-dynamic";
 const Schema = z
   .object({
     id: z.string().uuid(),
-    t: z.string().regex(/^[A-Za-z0-9_-]{10,80}$/),
+    t: z.string().regex(/^[A-Za-z0-9_-]{10,80}$/).optional(),
     amountCents: z.number().int().positive().max(10_000_000).optional(),
   })
   .strict();
@@ -80,18 +81,37 @@ export async function POST(req: NextRequest) {
   const db = getDb();
   const { data: b } = await db
     .from("bookings")
-    .select("id, email, event_date, status, currency, metadata")
+    .select("id, email, event_date, status, deposit_amount_cents, currency, metadata")
     .eq("id", id)
     .maybeSingle();
-  const meta = (b?.metadata ?? {}) as Record<string, unknown>;
+  if (!b) return fail(404, "This link isn't valid.");
+
+  const meta = (b.metadata ?? {}) as Record<string, unknown>;
   const agreement = meta.agreement;
-  if (!b || !isSignedAgreement(agreement) || !tokenMatches(agreement.payToken, t)) {
+  const hasAgreement = isSignedAgreement(agreement);
+  const storedToken = hasAgreement ? agreement.payToken : typeof meta.pay_token === "string" ? meta.pay_token : null;
+  let authorized = Boolean(t && storedToken && tokenMatches(storedToken, t));
+  if (!authorized) {
+    const user = await getSignedInUser().catch(() => null);
+    const email = String(b.email ?? "").trim().toLowerCase();
+    if (user && email && user.verifiedEmails.some((e) => e.trim().toLowerCase() === email)) {
+      authorized = true;
+    }
+  }
+  if (!authorized) {
     return fail(404, "This link isn't valid.");
   }
   // Only a booked date (deposit in) has a balance to pay.
   if (b.status !== "paid") return fail(409, "Your deposit needs to be paid first.");
 
-  const balance = balanceCentsFrom(agreement.balanceUsd);
+  const depositCents = Number(b.deposit_amount_cents) || 0;
+  const balance = hasAgreement
+    ? balanceCentsFrom(agreement.balanceUsd)
+    : typeof meta.balance_usd === "number" && Number.isFinite(meta.balance_usd)
+      ? balanceCentsFrom(meta.balance_usd)
+      : typeof meta.total_usd === "number" && Number.isFinite(meta.total_usd)
+        ? Math.max(0, Math.round(meta.total_usd * 100) - depositCents)
+        : null;
   if (balance === null) return fail(409, "Please contact us to pay your balance.");
 
   const { data: rowsData, error: rowsError } = await db
@@ -166,11 +186,20 @@ export async function POST(req: NextRequest) {
     return fail(503, "Payments are briefly unavailable. Please try again soon.");
   }
 
-  const back = `${getSiteUrl()}/booking/${b.id}?t=${encodeURIComponent(t)}`;
+  const langEs = (hasAgreement ? agreement.lang : meta.language) === "es";
+  const back = t && hasAgreement
+    ? `${getSiteUrl()}/booking/${b.id}?t=${encodeURIComponent(t)}`
+    : `${getSiteUrl()}${langEs ? "/es/cuenta" : "/account"}`;
   const expiresAt = new Date(Date.now() + SESSION_MS);
-  const tier = typeof meta.tier === "string" && meta.tier in TIER_NAME_EN ? TIER_NAME_EN[meta.tier as TierId] : "Package";
+  const tier =
+    typeof meta.tier === "string" && meta.tier in TIER_NAME_EN
+      ? TIER_NAME_EN[meta.tier as TierId]
+      : typeof meta.package_name === "string" && meta.package_name.trim()
+        ? meta.package_name.trim()
+        : "Package";
   const date = formatEventDate(b.event_date);
   const isAll = amount.cents === remaining;
+  const totalForDesc = Number(meta.total_usd ?? (hasAgreement ? agreement.totalUsd : (depositCents + balance) / 100));
 
   let sessionId: string | null = null;
   try {
@@ -178,12 +207,12 @@ export async function POST(req: NextRequest) {
       amountCents: amount.cents,
       currency,
       productName: `${site.brand} — ${isAll ? "balance" : "balance payment"} · ${tier}`,
-      productDescription: `For ${date}. Goes toward your total of $${Number(meta.total_usd ?? agreement.totalUsd).toLocaleString("en-US")}.`,
+      productDescription: `For ${date}. Goes toward your total of $${totalForDesc.toLocaleString("en-US")}.`,
       paymentDescription: `TX Quince balance — ${date}`,
       clientReferenceId: b.id,
       customerEmail: b.email,
-      locale: agreement.lang === "es" ? "es" : "en",
-      successUrl: `${back}&balance=1`,
+      locale: langEs ? "es" : "en",
+      successUrl: back.includes("?") ? `${back}&balance=1` : `${back}?balance=1`,
       cancelUrl: back,
       expiresAt,
       idempotencyKey: `txq-balance-${row.id}`,

@@ -409,27 +409,30 @@ function BookingCard({ b, lang, bare = false }: { b: AccountBooking; lang: Lang;
   const left = usd(b.leftCents / 100);
   const min = usd(Math.min(MIN_PART_CENTS, b.leftCents) / 100);
   const tier = b.tier ? tierById(b.tier as Parameters<typeof tierById>[0])?.name[lang] : null;
+  const pkgLabel = tier ?? b.packageName ?? null;
   const bnplUsed = bnplProvidersUsed(b.payments);
+  const hasAgreement = b.hasAgreement !== false;
   const next =
     b.state === "review" ? c.next.review
     : b.state === "approved" ? c.next.approved(dep)
     : b.state === "closed" ? c.next.closed
+    : b.totalUsd === null ? (lang === "es" ? "Tu fecha está apartada y tu depósito ya está registrado aquí." : "Your date is locked in and your deposit is recorded below.")
     : b.leftCents > 0 ? c.next.bookedLeft : c.next.bookedDone;
   return (
     <article className="acct-card" data-state={b.state} data-bare={bare || undefined}>
       <div className="acct-card__head">
         <h3 className="acct-card__date">{longDate(b.eventDate, lang)}</h3>
-        {tier ? <p className="acct-card__meta">{tier}</p> : null}
+        {pkgLabel ? <p className="acct-card__meta">{pkgLabel}</p> : null}
         <p className="acct-status" data-state={b.state}>{c.status[b.state]}</p>
       </div>
       <p className="acct-card__next">{next}</p>
       {b.state !== "closed" && (
         <dl className="acct-lines">
-          <div><dt>{c.total}</dt><dd>{usd(b.totalUsd)}</dd></div>
+          {b.totalUsd !== null ? <div><dt>{c.total}</dt><dd>{usd(b.totalUsd)}</dd></div> : null}
           {b.state === "booked" ? (
             <>
               <div><dt>{c.paid}</dt><dd>{usd(b.paidCents / 100)}</dd></div>
-              <div data-strong><dt>{c.left}</dt><dd>{left}</dd></div>
+              {b.totalUsd !== null ? <div data-strong><dt>{c.left}</dt><dd>{left}</dd></div> : null}
               {b.leftCents > 0 && b.balanceDueDate ? (
                 <div><dt>{c.dueBy}</dt><dd>{longDate(b.balanceDueDate, lang)}</dd></div>
               ) : null}
@@ -449,7 +452,7 @@ function BookingCard({ b, lang, bare = false }: { b: AccountBooking; lang: Lang;
           <p className="acct-note">{c.overTime}</p>
         </div>
       )}
-      {b.state === "booked" && b.leftCents > 0 && b.payToken && (
+      {b.state === "booked" && b.leftCents > 0 && (
         <div className="acct-card__pay">
           {b.processing ? (
             <p role="status" style={{ margin: 0 }}>{c.next.processing}</p>
@@ -477,10 +480,10 @@ function BookingCard({ b, lang, bare = false }: { b: AccountBooking; lang: Lang;
           <p className="acct-note">{c.overTime}</p>
         </div>
       )}
-      {b.payToken && (
+      {hasAgreement && b.payToken && (
         <a className="acct-link" href={`/booking/${b.id}?t=${encodeURIComponent(b.payToken)}`}>{c.agreement}</a>
       )}
-      {b.state !== "closed" && (
+      {hasAgreement && b.state !== "closed" && (
         <a className="acct-link" href={`/api/account/contract?id=${b.id}`}>{c.pdf}</a>
       )}
     </article>

@@ -83,8 +83,15 @@ export default async function ReserveSuccessPage({
           .
         </p>
       ) : null}
-      {receiptUrl ? (
+      {paid ? (
         <p style={{ marginTop: 12 }}>
+          <a href="/account" style={{ textDecoration: "underline", textUnderlineOffset: 4, fontWeight: 500 }}>
+            View your dashboard, receipts &amp; remaining balance →
+          </a>
+        </p>
+      ) : null}
+      {receiptUrl ? (
+        <p style={{ marginTop: 10 }}>
           <a href={receiptUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", textUnderlineOffset: 4 }}>
             View your Stripe receipt ↗
           </a>
