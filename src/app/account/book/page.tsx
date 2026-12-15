@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Page() {
-  return <AccountBookPage lang="en" />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ collection?: string }> }) {
+  const { collection } = await searchParams;
+  return <AccountBookPage lang="en" collection={collection} />;
 }

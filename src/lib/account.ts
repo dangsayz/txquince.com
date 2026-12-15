@@ -10,8 +10,39 @@
  */
 import { isSignedAgreement } from "@/lib/agreement";
 import { balanceCentsFrom, paidCents } from "@/lib/balance";
+import type { StripePaymentProvider } from "@/lib/stripe";
 
 export type AccountBookingState = "review" | "approved" | "booked" | "closed";
+export type BnplProvider = "afterpay" | "klarna" | "affirm";
+
+export const BNPL_INFO: Record<BnplProvider, { name: string; helpUrl: string }> = {
+  afterpay: { name: "Afterpay", helpUrl: "https://help.afterpay.com" },
+  klarna: { name: "Klarna", helpUrl: "https://www.klarna.com/us/customer-service/" },
+  affirm: { name: "Affirm", helpUrl: "https://helpcenter.affirm.com" },
+};
+
+export function isBnplProvider(v: string | null | undefined): v is BnplProvider {
+  return v === "afterpay" || v === "klarna" || v === "affirm";
+}
+
+/** Unique BNPL providers used on non-refunded payments, preserving order. */
+export function bnplProvidersUsed(payments: Pick<AccountPayment, "provider" | "refunded">[]): BnplProvider[] {
+  const out: BnplProvider[] = [];
+  for (const p of payments) {
+    if (p.refunded) continue;
+    if (isBnplProvider(p.provider) && !out.includes(p.provider)) out.push(p.provider);
+  }
+  return out;
+}
+
+/** Exact YYYY-MM-DD date when the remaining balance is due (event date minus signed days, or 2 days for legacy 48h agreements). */
+export function balanceDueYmd(eventDate: string, balanceDueDays?: number | null): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) return null;
+  const days = typeof balanceDueDays === "number" && Number.isFinite(balanceDueDays) && balanceDueDays >= 0 ? balanceDueDays : 2;
+  const ms = Date.parse(`${eventDate}T12:00:00Z`);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms - days * 86_400_000).toISOString().slice(0, 10);
+}
 
 export type AccountBooking = {
   id: string;
@@ -25,6 +56,10 @@ export type AccountBooking = {
   paidCents: number;
   /** Balance still to pay after the deposit (0 until booked). */
   leftCents: number;
+  /** Signed balance-due days before the event (null on legacy 48h agreements). */
+  balanceDueDays: number | null;
+  /** Exact calendar date (YYYY-MM-DD) the remaining balance is due. */
+  balanceDueDate: string | null;
   processing: boolean;
   /** Key for the pay buttons and the private booking page; null until approved. */
   payToken: string | null;
@@ -41,6 +76,10 @@ export type AccountPayment = {
   paymentIntent: string | null;
   /** "cash" | "zelle" | "check" | "other" when the studio recorded it by hand; otherwise "stripe". */
   method: string;
+  /** Exact Stripe payment method (afterpay, klarna, affirm, card, bank, link), filled in by account-db. */
+  provider?: StripePaymentProvider | null;
+  /** Last 4 digits when paid by card, filled in by account-db. */
+  cardLast4?: string | null;
   /** Stripe's receipt page, filled in by account-db when available. */
   receiptUrl?: string | null;
   /** The money went back (only tracked for tests today). */
@@ -63,16 +102,20 @@ export function toAccountBooking(row: Row, payments: PaymentRow[], now = Date.no
   const deposit = Number(row.deposit_amount_cents) || 0;
   const balance = balanceCentsFrom(agreement.balanceUsd) ?? 0;
   const balancePaid = paidCents(mine);
+  const eventDate = String(row.event_date);
+  const dueDays = typeof agreement.balanceDueDays === "number" ? agreement.balanceDueDays : null;
   return {
     id: String(row.id),
     state,
-    eventDate: String(row.event_date),
+    eventDate,
     tier: typeof meta.tier === "string" ? meta.tier : null,
     lang: agreement.lang === "es" ? "es" : "en",
     totalUsd: agreement.totalUsd,
     depositCents: deposit,
     paidCents: state === "booked" ? deposit + balancePaid : 0,
     leftCents: state === "booked" ? Math.max(0, balance - balancePaid) : 0,
+    balanceDueDays: dueDays,
+    balanceDueDate: balanceDueYmd(eventDate, dueDays),
     processing: mine.some((p) => p.status === "processing"),
     payToken: state === "approved" || state === "booked" ? agreement.payToken ?? null : null,
     payments:

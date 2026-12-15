@@ -2,7 +2,13 @@ import { redirect } from "next/navigation";
 import { getSignedInUser } from "@/lib/clerk-user";
 import { isAuthorizedAdminEmail } from "@/lib/admin-auth";
 import { getAccountBookings, getAccountTestPayments, withReceipts } from "@/lib/account-db";
-import type { AccountBooking, AccountPayment } from "@/lib/account";
+import {
+  BNPL_INFO,
+  bnplProvidersUsed,
+  type AccountBooking,
+  type AccountPayment,
+  type BnplProvider,
+} from "@/lib/account";
 import { getPriceBook } from "@/lib/pricing";
 import { PUBLIC_TIER_IDS, fmtHours, usd, type PriceBook } from "@/lib/commission";
 import { tierById } from "@/components/txq/data";
@@ -49,11 +55,25 @@ const COPY = {
     },
     booked: "We got your signed agreement. Your date is held while we check it. We email you within one day, and this page updates.",
     payments: "Payments and receipts",
-    paymentsLead: "Every payment we received from you. Stripe also emails you a receipt each time.",
+    paymentsLead: "Every payment credited to your TX Quince total. Stripe also emails you a receipt each time.",
     payKind: { deposit: "Deposit", balance: "Payment toward the rest", test: "$1 payment test" },
     refunded: "Refunded",
     testNote: "Only you see test payments. Families never do.",
     payMethod: { cash: "Paid in cash", zelle: "Paid by Zelle", check: "Paid by check", other: "Paid to the studio" },
+    payProvider: {
+      afterpay: "Paid with Afterpay",
+      klarna: "Paid with Klarna",
+      affirm: "Paid with Affirm",
+      card: "Paid by card",
+      bank: "Paid by bank account",
+      link: "Paid with Link",
+    },
+    bnplBox: {
+      title: (names: string) => `Paid with ${names}`,
+      body: (names: string) =>
+        `TX Quince received your full payment — your balance above is updated and your date is locked in. Your split payments, installment due dates, card on file, and any billing questions are managed directly by ${names}, not TX Quince.`,
+      help: (name: string) => `${name} support`,
+    },
     receipt: "Receipt",
     waysToPay: "Ways to pay",
     hi: (n: string) => `Hi, ${n}.`,
@@ -65,15 +85,16 @@ const COPY = {
     next: {
       review: "We are reading your agreement. We email you within one day. After we approve it, you pay your deposit here.",
       approved: (dep: string) => `Pay your ${dep} deposit to lock in your date. It goes toward your total.`,
-      bookedLeft: "Your date is yours. Pay the rest all at once or a part at a time, before the due date in your agreement.",
+      bookedLeft: "Your date is yours. Pay the rest all at once or a part at a time, before the due date below.",
       bookedDone: "Your date is yours and you are paid in full. Thank you!",
       closed: "This date is no longer held. Send us a message below and we will help you find another.",
       processing: "Your last payment is still processing. It shows here when it clears.",
     },
     total: "Total",
     deposit: "Deposit",
-    paid: "Paid so far",
-    left: "Left to pay",
+    paid: "Paid to TX Quince",
+    left: "Left to pay TX Quince",
+    dueBy: "Remaining balance due by",
     payDeposit: (dep: string) => `Pay ${dep} deposit`,
     opening: "Opening secure checkout…",
     payError: "We couldn't open checkout. Please try again.",
@@ -101,6 +122,7 @@ const COPY = {
     extraFaq: [
       { q: "Does it cost anything to send my request?", a: "No. You pick your package and your date and send it to us. Nothing is charged. You pay only after we approve your agreement." },
       { q: "Can I pay in smaller payments?", a: "Yes. At checkout, pay by card, or split it into smaller payments with Klarna, Afterpay or Affirm if you qualify. After your deposit, you can also pay the rest a part at a time here, before the due date in your agreement." },
+      { q: "I paid with Klarna, Afterpay or Affirm — where are my installment payments?", a: "TX Quince receives the full payment right away, so your dashboard already shows that full amount credited toward your total. Your split payments, installment due dates, card on file, and any billing questions are managed directly by Klarna, Afterpay or Affirm in their app — not by TX Quince. Please contact them directly for anything about your payment plan." },
       { q: "I booked with a different email. Where is my booking?", a: "Your booking shows under the email you used to book. Send us a message below and we will connect it to this account." },
     ],
     packages: "Packages",
@@ -127,6 +149,7 @@ const COPY = {
     support: {
       topic: "What is it about?",
       topics: { booking: "My booking or date", payment: "A payment", contract: "My agreement", other: "Something else" },
+      paymentBnplNote: "Paid with Klarna, Afterpay or Affirm? Your split payments, due dates, and billing questions are handled directly by that company (not TX Quince) — check their app or help center first.",
       phone: "Phone (optional)",
       phoneHint: "If you want a call or text back.",
       message: "Your message",
@@ -163,11 +186,25 @@ const COPY = {
     },
     booked: "Recibimos tu contrato firmado. Tu fecha queda apartada mientras lo revisamos. Te escribimos en un día, y esta página se actualiza.",
     payments: "Pagos y recibos",
-    paymentsLead: "Cada pago que recibimos de ti. Stripe también te manda un recibo por correo cada vez.",
+    paymentsLead: "Cada pago abonado a tu total con TX Quince. Stripe también te manda un recibo por correo cada vez.",
     payKind: { deposit: "Depósito", balance: "Pago del resto", test: "Prueba de pago de $1" },
     refunded: "Reembolsado",
     testNote: "Solo tú ves los pagos de prueba. Las familias nunca.",
     payMethod: { cash: "Pagado en efectivo", zelle: "Pagado por Zelle", check: "Pagado con cheque", other: "Pagado al estudio" },
+    payProvider: {
+      afterpay: "Pagado con Afterpay",
+      klarna: "Pagado con Klarna",
+      affirm: "Pagado con Affirm",
+      card: "Pagado con tarjeta",
+      bank: "Pagado por cuenta bancaria",
+      link: "Pagado con Link",
+    },
+    bnplBox: {
+      title: (names: string) => `Pagado con ${names}`,
+      body: (names: string) =>
+        `TX Quince ya recibió tu pago completo — tu saldo arriba ya está actualizado y tu fecha está asegurada. Tus pagos divididos, fechas de cobro, tarjeta registrada y cualquier duda de facturación los maneja directamente ${names}, no TX Quince.`,
+      help: (name: string) => `Ayuda de ${name}`,
+    },
     receipt: "Recibo",
     waysToPay: "Formas de pago",
     hi: (n: string) => `Hola, ${n}.`,
@@ -179,15 +216,16 @@ const COPY = {
     next: {
       review: "Estamos leyendo tu contrato. Te escribimos en un día. Cuando lo aprobemos, pagas tu depósito aquí.",
       approved: (dep: string) => `Paga tu depósito de ${dep} para asegurar tu fecha. Se abona a tu total.`,
-      bookedLeft: "Tu fecha es tuya. Paga el resto de una vez o en partes, antes de la fecha límite de tu contrato.",
+      bookedLeft: "Tu fecha es tuya. Paga el resto de una vez o en partes, antes de la fecha límite abajo.",
       bookedDone: "Tu fecha es tuya y ya está todo pagado. ¡Gracias!",
       closed: "Esta fecha ya no está apartada. Mándanos un mensaje abajo y te ayudamos a encontrar otra.",
       processing: "Tu último pago todavía se está procesando. Aparecerá aquí cuando se confirme.",
     },
     total: "Total",
     deposit: "Depósito",
-    paid: "Pagado hasta ahora",
-    left: "Te queda por pagar",
+    paid: "Pagado a TX Quince",
+    left: "Te queda por pagar a TX Quince",
+    dueBy: "Fecha límite del saldo",
     payDeposit: (dep: string) => `Pagar depósito de ${dep}`,
     opening: "Abriendo el pago seguro…",
     payError: "No pudimos abrir el pago. Inténtalo de nuevo.",
@@ -215,6 +253,7 @@ const COPY = {
     extraFaq: [
       { q: "¿Cuesta algo enviar mi solicitud?", a: "No. Eliges tu paquete y tu fecha y nos lo envías. No se cobra nada. Pagas solo después de que aprobemos tu contrato." },
       { q: "¿Puedo pagar en pagos más pequeños?", a: "Sí. Al pagar puedes usar tarjeta, o dividirlo en pagos más pequeños con Klarna, Afterpay o Affirm si calificas. Después de tu depósito, también puedes pagar el resto en partes aquí, antes de la fecha límite de tu contrato." },
+      { q: "Pagué con Klarna, Afterpay o Affirm — ¿dónde veo mis cuotas?", a: "TX Quince recibe el pago completo de inmediato, así que tu cuenta ya muestra ese monto completo abonado a tu total. Tus pagos divididos, fechas de cobro, tarjeta registrada y cualquier duda de facturación los maneja directamente Klarna, Afterpay o Affirm en su app — no TX Quince. Contáctalos directamente para cualquier duda sobre tu plan de pagos." },
       { q: "Reservé con otro correo. ¿Dónde está mi reservación?", a: "Tu reservación aparece con el correo que usaste para reservar. Mándanos un mensaje abajo y la conectamos a esta cuenta." },
     ],
     packages: "Paquetes",
@@ -241,6 +280,7 @@ const COPY = {
     support: {
       topic: "¿De qué se trata?",
       topics: { booking: "Mi reservación o fecha", payment: "Un pago", contract: "Mi contrato", other: "Otra cosa" },
+      paymentBnplNote: "¿Pagaste con Klarna, Afterpay o Affirm? Tus pagos divididos, fechas de cobro y dudas de facturación los maneja directamente esa compañía (no TX Quince) — revisa primero su app o centro de ayuda.",
       phone: "Teléfono (opcional)",
       phoneHint: "Si quieres que te llamemos o te mandemos un texto.",
       message: "Tu mensaje",
@@ -327,12 +367,49 @@ function Steps({ lang, items, now, children }: { lang: Lang; items: StepItem[]; 
   );
 }
 
+function joinProviderNames(providers: BnplProvider[], lang: Lang): string {
+  const names = providers.map((p) => BNPL_INFO[p].name);
+  if (names.length <= 1) return names[0] ?? "";
+  const sep = lang === "es" ? " y " : " & ";
+  return names.length === 2 ? `${names[0]}${sep}${names[1]}` : `${names.slice(0, -1).join(", ")}${sep}${names[names.length - 1]}`;
+}
+
+function paymentMethodLabel(p: Pick<AccountPayment, "method" | "provider" | "cardLast4">, lang: Lang): string | null {
+  const c = COPY[lang];
+  if (p.method !== "stripe") {
+    return c.payMethod[p.method as keyof typeof c.payMethod] ?? c.payMethod.other;
+  }
+  if (!p.provider) return null;
+  if (p.provider === "card" && p.cardLast4) return `${c.payProvider.card} •••• ${p.cardLast4}`;
+  return c.payProvider[p.provider];
+}
+
+function BnplNotice({ providers, lang }: { providers: BnplProvider[]; lang: Lang }) {
+  if (providers.length === 0) return null;
+  const c = COPY[lang];
+  const names = joinProviderNames(providers, lang);
+  return (
+    <aside className="acct-bnpl" aria-label={c.bnplBox.title(names)}>
+      <p className="acct-bnpl__title">{c.bnplBox.title(names)}</p>
+      <p className="acct-bnpl__body">{c.bnplBox.body(names)}</p>
+      <div className="acct-bnpl__links">
+        {providers.map((p) => (
+          <a key={p} className="acct-link" href={BNPL_INFO[p].helpUrl} target="_blank" rel="noopener noreferrer">
+            {c.bnplBox.help(BNPL_INFO[p].name)}&nbsp;<span aria-hidden>↗</span>
+          </a>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
 function BookingCard({ b, lang, bare = false }: { b: AccountBooking; lang: Lang; bare?: boolean }) {
   const c = COPY[lang];
   const dep = usd(b.depositCents / 100);
   const left = usd(b.leftCents / 100);
   const min = usd(Math.min(MIN_PART_CENTS, b.leftCents) / 100);
   const tier = b.tier ? tierById(b.tier as Parameters<typeof tierById>[0])?.name[lang] : null;
+  const bnplUsed = bnplProvidersUsed(b.payments);
   const next =
     b.state === "review" ? c.next.review
     : b.state === "approved" ? c.next.approved(dep)
@@ -353,11 +430,17 @@ function BookingCard({ b, lang, bare = false }: { b: AccountBooking; lang: Lang;
             <>
               <div><dt>{c.paid}</dt><dd>{usd(b.paidCents / 100)}</dd></div>
               <div data-strong><dt>{c.left}</dt><dd>{left}</dd></div>
+              {b.leftCents > 0 && b.balanceDueDate ? (
+                <div><dt>{c.dueBy}</dt><dd>{longDate(b.balanceDueDate, lang)}</dd></div>
+              ) : null}
             </>
           ) : (
             <div data-strong><dt>{c.deposit}</dt><dd>{dep}</dd></div>
           )}
         </dl>
+      )}
+      {b.state === "booked" && bnplUsed.length > 0 && (
+        <BnplNotice providers={bnplUsed} lang={lang} />
       )}
       {b.state === "approved" && b.payToken && (
         <div className="acct-card__pay">
@@ -592,22 +675,28 @@ export function AccountView({ lang, displayName, email, bookings, book, tests = 
             <h2 id="acct-payments" className="acct__h2">{c.payments}</h2>
             <p className="acct__lead">{c.paymentsLead}{tests.length > 0 ? ` ${c.testNote}` : ""}</p>
             <ul className="acct-panel acct-pays">
-              {paid.map((p, i) => (
-                <li key={`${p.kind}-${i}`}>
-                  <span className="acct-pays__what">
-                    {c.payKind[p.kind]}
-                    {p.paidAt ? <span className="acct-pays__when">{longDate(texasDay(p.paidAt), lang)}{p.refunded ? ` · ${c.refunded}` : ""}</span> : null}
-                  </span>
-                  <span className={`acct-pays__amt${p.refunded ? " acct-pays__amt--back" : ""}`}>{usd(p.amountCents / 100)}</span>
-                  {p.receiptUrl ? (
-                    <a className="acct-link" href={p.receiptUrl} target="_blank" rel="noopener noreferrer">
-                      {c.receipt}&nbsp;<span aria-hidden>↗</span>
-                    </a>
-                  ) : p.method !== "stripe" ? (
-                    <span className="acct-pays__when">{c.payMethod[p.method as keyof typeof c.payMethod] ?? c.payMethod.other}</span>
-                  ) : <span />}
-                </li>
-              ))}
+              {paid.map((p, i) => {
+                const via = paymentMethodLabel(p, lang);
+                const metaParts = [
+                  via,
+                  p.paidAt ? longDate(texasDay(p.paidAt), lang) : null,
+                  p.refunded ? c.refunded : null,
+                ].filter(Boolean);
+                return (
+                  <li key={`${p.kind}-${i}`}>
+                    <span className="acct-pays__what">
+                      {c.payKind[p.kind]}
+                      {metaParts.length > 0 ? <span className="acct-pays__when">{metaParts.join(" · ")}</span> : null}
+                    </span>
+                    <span className={`acct-pays__amt${p.refunded ? " acct-pays__amt--back" : ""}`}>{usd(p.amountCents / 100)}</span>
+                    {p.receiptUrl ? (
+                      <a className="acct-link" href={p.receiptUrl} target="_blank" rel="noopener noreferrer">
+                        {c.receipt}&nbsp;<span aria-hidden>↗</span>
+                      </a>
+                    ) : <span />}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

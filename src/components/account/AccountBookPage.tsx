@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSignedInUser } from "@/lib/clerk-user";
 import { getAccountBookings } from "@/lib/account-db";
+import { collectionParamTier } from "@/lib/commission";
 import { AccountBook } from "./AccountBook";
 import { PayMarks } from "./PayMarks";
 import { ACCOUNT_PATH } from "./AccountDashboard";
@@ -16,21 +17,22 @@ const COPY = {
     title: "Book your date.",
     dek: "Four short screens: your package, your date, your details, then you read and sign. Nothing is charged today.",
     back: "Back to your account",
-    pay: "After we approve it, pay your deposit by card or over time:",
+    pay: "After we approve it, pay your deposit by card or split it into smaller payments with Afterpay, Klarna or Affirm if you qualify:",
   },
   es: {
     index: "[Tu cuenta / Reservar]",
     title: "Aparta tu fecha.",
     dek: "Cuatro pantallas cortas: tu paquete, tu fecha, tus datos, y luego lees y firmas. Hoy no se cobra nada.",
     back: "Regresar a tu cuenta",
-    pay: "Cuando lo aprobemos, paga tu depósito con tarjeta o en pagos:",
+    pay: "Cuando lo aprobemos, paga tu depósito con tarjeta o divídelo en pagos más pequeños con Afterpay, Klarna o Affirm si calificas:",
   },
 } as const;
 
 /** /account/book and /es/cuenta/reservar. One open booking at a time: with one, back to the dashboard. */
-export async function AccountBookPage({ lang }: { lang: Lang }) {
+export async function AccountBookPage({ lang, collection }: { lang: Lang; collection?: string | null }) {
   const c = COPY[lang];
-  const self = BOOK_PATH[lang];
+  const tier = collectionParamTier(collection);
+  const self = tier ? `${BOOK_PATH[lang]}?collection=${tier}#intake` : BOOK_PATH[lang];
   const user = await getSignedInUser();
   if (!user) redirect(`${lang === "es" ? "/es/entrar" : "/login"}?next=${encodeURIComponent(self)}`);
   const open = (await getAccountBookings(user.verifiedEmails)).filter((b) => b.state !== "closed");

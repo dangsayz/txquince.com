@@ -4,9 +4,12 @@ import type { InquiryActivityRow, InquiryRow } from "@/lib/clients-db";
 import { formatEventDate, packageLabel } from "@/lib/booking";
 import { InquiryActions } from "@/components/InquiryActions";
 import { InquiryActivityPanel } from "@/components/admin/InquiryActivityPanel";
+import { InquiryBookLink } from "@/components/admin/InquiryBookLink";
 import { countdownLabel, dallasDateTime, daysUntil, formatPhone, hoursSince, phoneDigits, waitLabel } from "@/lib/inquiry-time";
 import { venues } from "@/content/venues";
 import { callScript, parsePickedRequest, scriptBookends, scriptLangFor, startTimeCheck } from "@/lib/inquiry-message";
+import { tierIdFromPackageName } from "@/lib/inquiry-book-link";
+import { site } from "@/content/site";
 
 /**
  * InquiryRecord — one family's inquiry, laid out for the owner on a phone
@@ -44,11 +47,13 @@ export function InquiryRecord({
   inquiry,
   activity,
   now,
+  siteUrl = site.url,
   originPanel,
 }: {
   inquiry: InquiryRow;
   activity: InquiryActivityRow[];
   now: Date;
+  siteUrl?: string;
   /** The route's "Where they came from" panel (attribution + page path); replaces the simple list. */
   originPanel?: ReactNode;
 }) {
@@ -187,6 +192,19 @@ export function InquiryRecord({
           </>
         ) : null}
       </section>
+
+      {canContact && inquiry.status !== "lost" ? (
+        <InquiryBookLink
+          inquiryId={inquiry.id}
+          firstName={name}
+          eventLabelEn={eventLabel}
+          eventLabelEs={eventLabelEs}
+          phoneDigits={digits}
+          siteUrl={siteUrl}
+          defaultLang={scriptLang}
+          defaultTier={tierIdFromPackageName(picked?.packageName)}
+        />
+      ) : null}
 
       {/* The celebration at a glance */}
       <dl className="st-card m-0 mt-6 grid grid-cols-2 gap-px overflow-hidden bg-[var(--tq-surface-2)] md:grid-cols-4">

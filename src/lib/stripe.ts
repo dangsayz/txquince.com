@@ -198,22 +198,75 @@ export async function retrieveStripeCheckoutSession(
   );
 }
 
+export type StripePaymentProvider = "afterpay" | "klarna" | "affirm" | "card" | "bank" | "link";
+
+export interface StripePaymentDetails {
+  receiptUrl: string | null;
+  provider: StripePaymentProvider | null;
+  cardLast4: string | null;
+}
+
+export function normalizeStripePaymentProvider(type: unknown): StripePaymentProvider | null {
+  if (typeof type !== "string") return null;
+  switch (type) {
+    case "afterpay_clearpay":
+      return "afterpay";
+    case "klarna":
+      return "klarna";
+    case "affirm":
+      return "affirm";
+    case "card":
+      return "card";
+    case "us_bank_account":
+      return "bank";
+    case "link":
+      return "link";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Stripe's hosted receipt page and payment method (card, Klarna, Afterpay,
+ * Affirm, bank, Link) for a payment. Single read-only API call; used on the
+ * family's dashboard and booking page so they can see exactly how each payment
+ * was made and open their receipt.
+ */
+export async function retrievePaymentDetails(paymentIntentId: string): Promise<StripePaymentDetails> {
+  try {
+    const pi = await stripeRequest<{
+      latest_charge?:
+        | {
+            receipt_url?: string | null;
+            payment_method_details?: {
+              type?: string | null;
+              card?: { last4?: string | null } | null;
+            } | null;
+          }
+        | string
+        | null;
+    }>(`/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[]=latest_charge`, { method: "GET" });
+    const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+    const url = charge?.receipt_url;
+    const details = charge?.payment_method_details ?? null;
+    const provider = normalizeStripePaymentProvider(details?.type);
+    const last4 = provider === "card" && typeof details?.card?.last4 === "string" ? details.card.last4 : null;
+    return {
+      receiptUrl: typeof url === "string" && url.startsWith("https://") ? url : null,
+      provider,
+      cardLast4: last4,
+    };
+  } catch {
+    return { receiptUrl: null, provider: null, cardLast4: null };
+  }
+}
+
 /**
  * Stripe's hosted receipt page for a payment (card, Klarna, Afterpay, Affirm),
  * or null when there is none yet. Read-only; used on the family's dashboard.
  */
 export async function retrieveReceiptUrl(paymentIntentId: string): Promise<string | null> {
-  try {
-    const pi = await stripeRequest<{ latest_charge?: { receipt_url?: string | null } | string | null }>(
-      `/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[]=latest_charge`,
-      { method: "GET" },
-    );
-    const charge = pi.latest_charge;
-    const url = charge && typeof charge === "object" ? charge.receipt_url : null;
-    return typeof url === "string" && url.startsWith("https://") ? url : null;
-  } catch {
-    return null;
-  }
+  return (await retrievePaymentDetails(paymentIntentId)).receiptUrl;
 }
 
 /** Full refund of one payment (used by the owner's $1 test). Idempotent per payment. */

@@ -195,12 +195,70 @@ export async function sendAgreementApprovedClient(
   const lead = es
     ? `¡Buenas noticias, ${name}! Aprobamos tu reservación para el ${date}. Paga tu depósito del ${depositPercent}% (${usd(depositUsd)}) para confirmarla. Tu fecha sigue apartada mientras tanto.`
     : `Great news, ${name}! We approved your booking for ${date}. Pay your ${depositPercent}% deposit (${usd(depositUsd)}) to make it final. Your date stays held until then.`;
-  const text = [lead, "", payUrl].join("\n");
-  const html = shell(es ? "Tu reservación fue aprobada" : "Your booking is approved", `<p style="margin:0">${esc(lead)}</p>`, {
-    url: payUrl,
-    label: es ? `Pagar depósito de ${usd(depositUsd)}` : `Pay ${usd(depositUsd)} deposit`,
-  });
+  const bnpl = es
+    ? "Al pagar puedes usar tarjeta, o dividir tu depósito en pagos más pequeños con Afterpay, Klarna o Affirm si calificas. El resto lo pagas después, todo junto o en partes."
+    : "At checkout you can pay by card, or split your deposit into smaller payments with Afterpay, Klarna or Affirm if you qualify. You can pay the remaining balance later, all at once or in parts.";
+  const text = [lead, "", bnpl, "", payUrl].join("\n");
+  const html = shell(
+    es ? "Tu reservación fue aprobada" : "Your booking is approved",
+    `<p style="margin:0 0 12px">${esc(lead)}</p><p style="margin:0;color:#56504a">${esc(bnpl)}</p>`,
+    {
+      url: payUrl,
+      label: es ? `Pagar depósito de ${usd(depositUsd)}` : `Pay ${usd(depositUsd)} deposit`,
+    },
+  );
   return send(b.email, subject, text, html);
+}
+
+/** → family: invite from an inquiry to sign their agreement and pay their deposit (Card, Afterpay, Klarna, Affirm). */
+export async function sendInquiryBookLinkEmail(input: {
+  name: string;
+  email: string;
+  eventDate?: string | null;
+  packageLabel?: string | null;
+  bookUrl: string;
+  lang: Lang;
+  depositPercent: number;
+  balanceDueDays: number;
+}): Promise<Result> {
+  const es = input.lang === "es";
+  const name = first(input.name) || (es ? "hola" : "there");
+  const date = input.eventDate ? prettyDate(input.eventDate.slice(0, 10), input.lang) : null;
+  const pkg = input.packageLabel?.trim() || null;
+
+  const subject = es
+    ? `Tu enlace para firmar y apartar tu fecha${date ? ` — ${date}` : ""}`
+    : `Your link to sign & lock in your date${date ? ` — ${date}` : ""}`;
+
+  const intro = es
+    ? `¡Hola ${name}! Aquí tienes tu enlace privado para confirmar tu paquete${pkg ? ` (${pkg})` : ""}${date ? ` para el ${date}` : ""}, leer y firmar tu contrato, y apartar tu fecha.`
+    : `Hi ${name}! Here's your private link to confirm your package${pkg ? ` (${pkg})` : ""}${date ? ` for ${date}` : ""}, review and sign your agreement, and lock in your date.`;
+
+  const steps = es
+    ? [
+        "1. Entra con tu correo y firma tu contrato en la pantalla (hoy no se cobra nada).",
+        `2. En cuanto lo aprobemos, podrás pagar solo tu depósito del ${input.depositPercent}% para asegurar tu fecha — con tarjeta, o en pagos más pequeños con Afterpay, Klarna o Affirm si calificas.`,
+        `3. El resto lo pagas después desde tu cuenta, todo junto o en partes, hasta ${input.balanceDueDays} días antes del evento.`,
+      ]
+    : [
+        "1. Log in with your email and sign your agreement on screen (nothing is charged today).",
+        `2. As soon as we approve it, you'll pay just your ${input.depositPercent}% deposit to lock in your date — by card, or split into smaller payments with Afterpay, Klarna or Affirm if you qualify.`,
+        `3. Pay the remaining balance later from your dashboard, all at once or in parts, up to ${input.balanceDueDays} days before the event.`,
+      ];
+
+  const text = [intro, "", ...steps, "", input.bookUrl, "", site.brand].join("\n");
+  const html = shell(
+    es ? "Firma tu contrato y aparta tu fecha" : "Sign your agreement & lock in your date",
+    `<p style="margin:0 0 14px">${esc(intro)}</p>` +
+      `<ul style="margin:0 0 12px;padding-left:20px;color:#3c3732">${steps
+        .map((s) => `<li style="margin:0 0 8px">${esc(s)}</li>`)
+        .join("")}</ul>`,
+    {
+      url: input.bookUrl,
+      label: es ? "Firmar contrato y apartar fecha" : "Sign agreement & reserve date",
+    },
+  );
+  return send(input.email, subject, text, html);
 }
 
 /** → family: we can't take the date. */
