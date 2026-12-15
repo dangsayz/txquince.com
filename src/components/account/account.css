@@ -559,6 +559,37 @@
   text-decoration: line-through;
 }
 
+/* Reassuring notice when a payment was made via Afterpay, Klarna, or Affirm. */
+.txq .acct-bnpl {
+  display: grid;
+  gap: var(--tq-space-2);
+  padding: var(--tq-space-4) var(--tq-space-5);
+  border: 1px solid var(--tq-surface-2);
+  border-left: 4px solid var(--tq-ink);
+  background: var(--tq-canvas);
+}
+.txq .acct-bnpl__title {
+  margin: 0;
+  font-weight: var(--tq-weight-semibold);
+  color: var(--tq-ink);
+}
+.txq .acct-bnpl__body {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--tq-text-sm);
+  line-height: 1.55;
+  color: var(--tq-ink-mute);
+}
+.txq .acct-bnpl__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tq-space-2) var(--tq-space-5);
+}
+.txq .acct-bnpl__links .acct-link {
+  min-height: 36px;
+  font-size: var(--tq-text-sm);
+}
+
 /* Booking inside the dashboard, and the sign step. */
 .txq .acct-book {
   display: grid;

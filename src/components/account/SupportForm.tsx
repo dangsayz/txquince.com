@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 export type SupportCopy = {
   topic: string;
   topics: { booking: string; payment: string; contract: string; other: string };
+  paymentBnplNote?: string;
   phone: string;
   phoneHint: string;
   message: string;
@@ -63,6 +64,9 @@ export function SupportForm({ lang, bookingId, copy }: { lang: "en" | "es"; book
           <option value="contract">{copy.topics.contract}</option>
           <option value="other">{copy.topics.other}</option>
         </select>
+        {topic === "payment" && copy.paymentBnplNote ? (
+          <p className="tq-hint" style={{ margin: 0 }}>{copy.paymentBnplNote}</p>
+        ) : null}
       </div>
       <div className="tq-field">
         <label htmlFor={ids.msg} className="tq-mono">{copy.message}</label>

@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { sortAccountBookings, toAccountBooking } from "./account";
+import { balanceDueYmd, bnplProvidersUsed, sortAccountBookings, toAccountBooking } from "./account";
 
-const agreement = { lang: "es", title: "x", intro: "x", sections: [], totalUsd: 3000, depositUsd: 750, balanceUsd: 2250, signedName: "A", signature: "x", signedAt: "2026-01-01", ip: "x", userAgent: "x", version: "x", payToken: "abcdefghijklmnopqrstuvwx" };
+const agreement = { lang: "es", title: "x", intro: "x", sections: [], totalUsd: 3000, depositUsd: 750, balanceUsd: 2250, balanceDueDays: 14, signedName: "A", signature: "x", signedAt: "2026-01-01", ip: "x", userAgent: "x", version: "x", payToken: "abcdefghijklmnopqrstuvwx" };
 const row = (over: Record<string, unknown> = {}) => ({ id: "b1", event_date: "2027-05-15", status: "paid", deposit_amount_cents: 75000, expires_at: "2099-01-01T00:00:00Z", metadata: { tier: "trio", agreement }, ...over });
 const NOW = Date.parse("2026-11-09T00:00:00Z");
 
 describe("toAccountBooking", () => {
-  it("booked: deposit + settled balance payments, what's left, pay token", () => {
+  it("booked: deposit + settled balance payments, what's left, due date, pay token", () => {
     const b = toAccountBooking(row(), [
       { booking_id: "b1", status: "paid", amount_cents: 50000 },
       { booking_id: "b1", status: "open", amount_cents: 99999 },
       { booking_id: "other", status: "paid", amount_cents: 99999 },
     ], NOW)!;
-    expect(b).toMatchObject({ state: "booked", paidCents: 125000, leftCents: 175000, lang: "es", tier: "trio", payToken: agreement.payToken, processing: false });
+    expect(b).toMatchObject({
+      state: "booked",
+      paidCents: 125000,
+      leftCents: 175000,
+      balanceDueDays: 14,
+      balanceDueDate: "2027-05-01",
+      lang: "es",
+      tier: "trio",
+      payToken: agreement.payToken,
+      processing: false,
+    });
   });
   it("in review: nothing paid, NO pay token (can't pay before approval)", () => {
     const b = toAccountBooking(row({ status: "requested" }), [], NOW)!;
@@ -29,6 +39,25 @@ describe("toAccountBooking", () => {
   });
   it("processing payment is flagged", () => {
     expect(toAccountBooking(row(), [{ booking_id: "b1", status: "processing", amount_cents: 100 }], NOW)!.processing).toBe(true);
+  });
+});
+
+describe("balanceDueYmd & bnplProvidersUsed", () => {
+  it("computes exact calendar due date (or 2 days before for legacy 48h agreements)", () => {
+    expect(balanceDueYmd("2027-05-15", 14)).toBe("2027-05-01");
+    expect(balanceDueYmd("2027-05-15", null)).toBe("2027-05-13");
+    expect(balanceDueYmd("bad-date", 14)).toBeNull();
+  });
+  it("extracts unique non-refunded BNPL providers in order", () => {
+    expect(
+      bnplProvidersUsed([
+        { provider: "afterpay" },
+        { provider: "card" },
+        { provider: "klarna", refunded: true },
+        { provider: "afterpay" },
+        { provider: "affirm" },
+      ]),
+    ).toEqual(["afterpay", "affirm"]);
   });
 });
 

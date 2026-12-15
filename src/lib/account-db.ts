@@ -3,7 +3,7 @@ import "server-only";
 import { getD1 } from "@/lib/d1";
 import { releaseExpiredHolds } from "@/lib/db";
 import { fromDb } from "@/lib/db/d1-query";
-import { isStripeConfigured, retrieveReceiptUrl } from "@/lib/stripe";
+import { isStripeConfigured, retrievePaymentDetails } from "@/lib/stripe";
 import { sortAccountBookings, toAccountBooking, type AccountBooking, type AccountPayment } from "@/lib/account";
 import { latestPaymentTests, TEST_AMOUNT_CENTS } from "@/lib/payment-test";
 
@@ -36,8 +36,9 @@ export async function getAccountBookings(verifiedEmails: string[]): Promise<Acco
 }
 
 /**
- * Adds Stripe's receipt link to each payment (a few read-only calls, in
- * parallel). A failed lookup just leaves that payment without a link.
+ * Adds Stripe's receipt link and payment method (Afterpay, Klarna, Affirm,
+ * card, etc.) to each payment in one parallel pass. A failed lookup just
+ * leaves that payment without a link or provider label.
  */
 export async function withReceipts(bookings: AccountBooking[]): Promise<AccountBooking[]> {
   if (!isStripeConfigured()) return bookings;
@@ -45,7 +46,11 @@ export async function withReceipts(bookings: AccountBooking[]): Promise<AccountB
     bookings.map(async (b) => ({
       ...b,
       payments: await Promise.all(
-        b.payments.slice(0, 12).map(async (p) => ({ ...p, receiptUrl: p.paymentIntent ? await retrieveReceiptUrl(p.paymentIntent) : null })),
+        b.payments.slice(0, 12).map(async (p) => {
+          if (!p.paymentIntent) return { ...p, receiptUrl: null };
+          const d = await retrievePaymentDetails(p.paymentIntent);
+          return { ...p, receiptUrl: d.receiptUrl, provider: d.provider, cardLast4: d.cardLast4 };
+        }),
       ),
     })),
   );
@@ -66,14 +71,19 @@ export async function getAccountTestPayments(verifiedEmails: string[]): Promise<
   if (!mine.size) return [];
   const tests = (await latestPaymentTests(10).catch(() => [])).filter((t) => t.receivedAt && t.paymentIntent && mine.has((t.by ?? "").toLowerCase()));
   return Promise.all(
-    tests.map(async (t) => ({
-      kind: "test" as const,
-      amountCents: TEST_AMOUNT_CENTS,
-      paidAt: t.receivedAt,
-      paymentIntent: t.paymentIntent,
-      method: "stripe",
-      receiptUrl: isStripeConfigured() && t.paymentIntent ? await retrieveReceiptUrl(t.paymentIntent) : null,
-      refunded: Boolean(t.refundedAt),
-    })),
+    tests.map(async (t) => {
+      const d = isStripeConfigured() && t.paymentIntent ? await retrievePaymentDetails(t.paymentIntent) : null;
+      return {
+        kind: "test" as const,
+        amountCents: TEST_AMOUNT_CENTS,
+        paidAt: t.receivedAt,
+        paymentIntent: t.paymentIntent,
+        method: "stripe",
+        provider: d?.provider ?? null,
+        cardLast4: d?.cardLast4 ?? null,
+        receiptUrl: d?.receiptUrl ?? null,
+        refunded: Boolean(t.refundedAt),
+      };
+    }),
   );
 }

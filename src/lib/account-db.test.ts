@@ -8,8 +8,15 @@ vi.mock("@/lib/d1", () => ({ getD1: async () => raw }));
 vi.mock("@/lib/db", () => ({ releaseExpiredHolds: async () => void (await createD1Client(async () => raw).rpc("release_expired_booking_holds")) }));
 const tests = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 vi.mock("@/lib/payment-test", () => ({ TEST_AMOUNT_CENTS: 100, latestPaymentTests: async () => tests.rows }));
-vi.mock("@/lib/stripe", () => ({ isStripeConfigured: () => true, retrieveReceiptUrl: async (pi: string) => `https://pay.stripe.com/receipts/${pi}` }));
-import { getAccountBookings, getAccountTestPayments, ownsBooking } from "./account-db";
+vi.mock("@/lib/stripe", () => ({
+  isStripeConfigured: () => true,
+  retrievePaymentDetails: async (pi: string) => ({
+    receiptUrl: `https://pay.stripe.com/receipts/${pi}`,
+    provider: pi.includes("afterpay") ? "afterpay" : "card",
+    cardLast4: pi.includes("afterpay") ? null : "4242",
+  }),
+}));
+import { getAccountBookings, getAccountTestPayments, ownsBooking, withReceipts } from "./account-db";
 
 const agreement = { lang: "en", title: "x", intro: "x", sections: [], totalUsd: 3000, depositUsd: 750, balanceUsd: 2250, signedName: "A", signature: "x", signedAt: "2026-01-01", ip: "x", userAgent: "x", version: "x", payToken: "abcdefghijklmnopqrstuvwx" };
 const add = (email: string, over: Record<string, unknown> = {}) =>
@@ -42,6 +49,16 @@ describe("getAccountBookings", () => {
     await createD1Client(async () => raw).from("booking_payments").insert({ booking_id: id, amount_cents: 50000, status: "paid" });
     expect((await getAccountBookings(["mom@example.com"]))[0]).toMatchObject({ paidCents: 125000, leftCents: 175000 });
   });
+  it("hydrates Stripe receiptUrl and BNPL provider via withReceipts", async () => {
+    await add("mom@example.com", { stripe_payment_intent_id: "pi_afterpay_1" });
+    const out = await withReceipts(await getAccountBookings(["mom@example.com"]));
+    expect(out[0].payments[0]).toMatchObject({
+      kind: "deposit",
+      provider: "afterpay",
+      cardLast4: null,
+      receiptUrl: "https://pay.stripe.com/receipts/pi_afterpay_1",
+    });
+  });
 });
 
 describe("getAccountTestPayments", () => {
@@ -49,7 +66,7 @@ describe("getAccountTestPayments", () => {
   it("shows the owner's paid tests with the receipt and refund state", async () => {
     tests.rows = [t({ by: "Owner@Example.com", refundedAt: "2026-11-10T07:00:00Z" })];
     expect(await getAccountTestPayments(["owner@example.com"])).toEqual([
-      { kind: "test", amountCents: 100, paidAt: "2026-11-10T06:01:00Z", paymentIntent: "pi_1", method: "stripe", receiptUrl: "https://pay.stripe.com/receipts/pi_1", refunded: true },
+      { kind: "test", amountCents: 100, paidAt: "2026-11-10T06:01:00Z", paymentIntent: "pi_1", method: "stripe", provider: "card", cardLast4: "4242", receiptUrl: "https://pay.stripe.com/receipts/pi_1", refunded: true },
     ]);
   });
   it("never shows someone else's test, or one Stripe has not confirmed", async () => {

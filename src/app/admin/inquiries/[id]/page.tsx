@@ -4,6 +4,7 @@ import { InquiryRecord } from "@/components/admin/InquiryRecord";
 import { requireAdminPage } from "@/lib/require-admin";
 import { summarizeAttribution } from "@/lib/attribution";
 import { getJourney, type Journey } from "@/lib/inquiry-journey";
+import { getSiteUrl } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function InquiryDetail({ params }: { params: Promise<{ id: 
       inquiry={inquiry}
       activity={activity.filter((row) => row.inquiry_id === id)}
       now={new Date()}
+      siteUrl={getSiteUrl()}
       originPanel={<OriginPanel origin={origin} journey={journey} linkTag={inquiry.attribution?.src ?? inquiry.attribution?.ref ?? null} />}
     />
   );

@@ -6,8 +6,11 @@ import { usd } from "@/lib/commission";
 import { PayButton } from "@/components/txq/PayButton";
 import { BalancePay } from "@/components/txq/BalancePay";
 import { balanceCentsFrom, MIN_PART_CENTS, paidCents, type BalancePaymentRow } from "@/lib/balance";
+import { balanceDueYmd, BNPL_INFO, bnplProvidersUsed, type AccountPayment, type BnplProvider } from "@/lib/account";
+import { isStripeConfigured, retrievePaymentDetails } from "@/lib/stripe";
 import { site } from "@/content/site";
 import "@/components/txq/pages/pages.css";
+import "@/components/account/account.css";
 import { TrustLine } from "@/components/TrustLine";
 
 /**
@@ -49,13 +52,32 @@ const COPY = {
     signed: (name: string, when: string) => `Signed by ${name} on ${when}`,
     help: "Questions? Write to us at",
     balTitle: "Pay the rest",
-    balBody: "Pay it all now, or a part at a time. It just has to be paid off before the due date in your agreement.",
+    balBody: "Pay it all now, or a part at a time. It just has to be paid off before the due date below.",
     balBnpl: "At checkout you can pay by card, or split it into smaller payments with Klarna, Afterpay or Affirm if you qualify.",
-    balPaid: "Paid so far",
-    balLeft: "Left to pay",
+    balPaid: "Paid to TX Quince",
+    balLeft: "Left to pay TX Quince",
+    balDueBy: "Remaining balance due by",
     balDone: "Paid in full. Thank you!",
     balConfirming: "Payment received — confirming. Refresh in a moment.",
     balProcessing: "Your last payment is still processing. It will show here once it clears.",
+    payHistory: "Payments received",
+    payKind: { deposit: "Deposit", balance: "Payment toward the rest" },
+    payMethod: { cash: "Paid in cash", zelle: "Paid by Zelle", check: "Paid by check", other: "Paid to the studio" },
+    payProvider: {
+      afterpay: "Paid with Afterpay",
+      klarna: "Paid with Klarna",
+      affirm: "Paid with Affirm",
+      card: "Paid by card",
+      bank: "Paid by bank account",
+      link: "Paid with Link",
+    },
+    receipt: "Receipt",
+    bnplBox: {
+      title: (names: string) => `Paid with ${names}`,
+      body: (names: string) =>
+        `TX Quince received your full payment — your balance above is updated and your date is locked in. Your split payments, installment due dates, card on file, and any billing questions are managed directly by ${names}, not TX Quince.`,
+      help: (name: string) => `${name} support`,
+    },
     pay_: {
       payAll: (amt: string) => `Pay ${amt} now`,
       payPart: "Pay part now",
@@ -95,13 +117,32 @@ const COPY = {
     signed: (name: string, when: string) => `Firmado por ${name} el ${when}`,
     help: "¿Preguntas? Escríbenos a",
     balTitle: "Paga el resto",
-    balBody: "Págalo todo ahora, o en partes. Solo tiene que quedar pagado antes de la fecha límite de tu contrato.",
+    balBody: "Págalo todo ahora, o en partes. Solo tiene que quedar pagado antes de la fecha límite abajo.",
     balBnpl: "Al pagar puedes usar tarjeta, o dividirlo en pagos más pequeños con Klarna, Afterpay o Affirm si calificas.",
-    balPaid: "Pagado hasta ahora",
-    balLeft: "Te queda por pagar",
+    balPaid: "Pagado a TX Quince",
+    balLeft: "Te queda por pagar a TX Quince",
+    balDueBy: "Fecha límite del saldo",
     balDone: "Pagado por completo. ¡Gracias!",
     balConfirming: "Pago recibido — confirmando. Actualiza la página en un momento.",
     balProcessing: "Tu último pago todavía se está procesando. Aparecerá aquí cuando se confirme.",
+    payHistory: "Pagos recibidos",
+    payKind: { deposit: "Depósito", balance: "Pago del resto" },
+    payMethod: { cash: "Pagado en efectivo", zelle: "Pagado por Zelle", check: "Pagado con cheque", other: "Pagado al estudio" },
+    payProvider: {
+      afterpay: "Pagado con Afterpay",
+      klarna: "Pagado con Klarna",
+      affirm: "Pagado con Affirm",
+      card: "Pagado con tarjeta",
+      bank: "Pagado por cuenta bancaria",
+      link: "Pagado con Link",
+    },
+    receipt: "Recibo",
+    bnplBox: {
+      title: (names: string) => `Pagado con ${names}`,
+      body: (names: string) =>
+        `TX Quince ya recibió tu pago completo — tu saldo arriba ya está actualizado y tu fecha está asegurada. Tus pagos divididos, fechas de cobro, tarjeta registrada y cualquier duda de facturación los maneja directamente ${names}, no TX Quince.`,
+      help: (name: string) => `Ayuda de ${name}`,
+    },
     pay_: {
       payAll: (amt: string) => `Pagar ${amt} ahora`,
       payPart: "Pagar una parte",
@@ -118,9 +159,39 @@ const COPY = {
   },
 } as const;
 
+type Lang = "en" | "es";
+
 /** Is an approval hold still open? (Request-time check; this page is dynamic.) */
 function holdIsLive(expiresAt: string) {
   return new Date(expiresAt).getTime() > Date.now();
+}
+
+function formatDay(ymd: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${ymd}T12:00:00Z`));
+}
+
+const texasDay = (ts: string) =>
+  ts.length <= 10 ? ts : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date(ts));
+
+function joinProviders(providers: BnplProvider[], lang: Lang): string {
+  const names = providers.map((p) => BNPL_INFO[p].name);
+  if (names.length <= 1) return names[0] ?? "";
+  const sep = lang === "es" ? " y " : " & ";
+  return names.length === 2 ? `${names[0]}${sep}${names[1]}` : `${names.slice(0, -1).join(", ")}${sep}${names[names.length - 1]}`;
+}
+
+function methodLabel(p: Pick<AccountPayment, "method" | "provider" | "cardLast4">, lang: Lang): string | null {
+  const c = COPY[lang];
+  if (p.method !== "stripe") return c.payMethod[p.method as keyof typeof c.payMethod] ?? c.payMethod.other;
+  if (!p.provider) return null;
+  if (p.provider === "card" && p.cardLast4) return `${c.payProvider.card} •••• ${p.cardLast4}`;
+  return c.payProvider[p.provider];
 }
 
 export default async function BookingPage({
@@ -135,26 +206,21 @@ export default async function BookingPage({
 
   const { data: b } = await getDb()
     .from("bookings")
-    .select("id, name, event_date, status, deposit_amount_cents, expires_at, metadata")
+    .select("id, name, event_date, status, deposit_amount_cents, expires_at, paid_at, stripe_payment_intent_id, metadata")
     .eq("id", id)
     .maybeSingle();
   const meta = (b?.metadata ?? {}) as Record<string, unknown>;
   const agreement = meta.agreement;
   if (!b || !isSignedAgreement(agreement) || !tokenMatches(agreement.payToken, token)) notFound();
 
-  const lang = agreement.lang === "es" ? "es" : "en";
+  const lang: Lang = agreement.lang === "es" ? "es" : "en";
   const c = COPY[lang];
   const locale = lang === "es" ? "es-MX" : "en-US";
-  const date = new Intl.DateTimeFormat(locale, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${b.event_date}T12:00:00Z`));
+  const date = formatDay(b.event_date, locale);
   const signedWhen = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(agreement.signedAt));
   const dep = usd(b.deposit_amount_cents / 100);
   const due = signedBalanceDue(agreement, lang);
+  const dueDateYmd = balanceDueYmd(b.event_date, agreement.balanceDueDays);
   const pct = signedDepositPercent(agreement);
 
   const live = b.status === "pending_payment" && holdIsLive(b.expires_at);
@@ -172,20 +238,59 @@ export default async function BookingPage({
   // Balance (after the deposit): signed amount minus what's been paid online.
   // If the ledger can't be read (table not created yet), the section stays hidden.
   const balanceCents = balanceCentsFrom(agreement.balanceUsd);
-  let balanceRows: Pick<BalancePaymentRow, "status" | "amount_cents">[] | null = null;
+  type DetailedBalanceRow = Pick<BalancePaymentRow, "status" | "amount_cents"> & {
+    paid_at?: string | null;
+    stripe_payment_intent_id?: string | null;
+    method?: string | null;
+  };
+  let balanceRows: DetailedBalanceRow[] | null = null;
   if (state === "paid" && balanceCents !== null) {
     const { data, error } = await getDb()
       .from("booking_payments")
-      .select("status, amount_cents")
+      .select("status, amount_cents, paid_at, stripe_payment_intent_id, method")
       .eq("booking_id", b.id)
       .eq("kind", "balance");
-    if (!error) balanceRows = data ?? [];
+    if (!error) balanceRows = (data ?? []) as DetailedBalanceRow[];
   }
   const balPaid = balanceRows ? paidCents(balanceRows) : 0;
   const balLeft = balanceCents !== null ? Math.max(0, balanceCents - balPaid) : 0;
   const balProcessing = !!balanceRows?.some((r) => r.status === "processing");
   const minStr = usd(Math.min(MIN_PART_CENTS, balLeft) / 100);
   const leftStr = usd(balLeft / 100);
+
+  // Payment history with Stripe receipt + exact payment method (Afterpay, Klarna, Affirm, card…)
+  let paymentHistory: AccountPayment[] = [];
+  if (state === "paid") {
+    const base: AccountPayment[] = [
+      {
+        kind: "deposit",
+        amountCents: b.deposit_amount_cents,
+        paidAt: b.paid_at ?? null,
+        paymentIntent: b.stripe_payment_intent_id ?? null,
+        method: "stripe",
+      },
+      ...(balanceRows ?? [])
+        .filter((r) => r.status === "paid")
+        .map((r) => ({
+          kind: "balance" as const,
+          amountCents: r.amount_cents,
+          paidAt: r.paid_at ?? null,
+          paymentIntent: r.stripe_payment_intent_id ?? null,
+          method: r.method ?? "stripe",
+        }))
+        .sort((a, x) => String(a.paidAt).localeCompare(String(x.paidAt))),
+    ];
+    paymentHistory = isStripeConfigured()
+      ? await Promise.all(
+          base.slice(0, 12).map(async (p) => {
+            if (!p.paymentIntent) return p;
+            const d = await retrievePaymentDetails(p.paymentIntent);
+            return { ...p, receiptUrl: d.receiptUrl, provider: d.provider, cardLast4: d.cardLast4 };
+          }),
+        )
+      : base;
+  }
+  const bnplUsed = bnplProvidersUsed(paymentHistory);
 
   const title = { paid: c.paid, confirming: c.confirming, approved: c.approved, review: c.review, closed: c.closed }[state];
   const body = {
@@ -248,7 +353,51 @@ export default async function BookingPage({
                 <dt>{c.balLeft}</dt>
                 <dd>{leftStr}</dd>
               </div>
+              {balLeft > 0 && dueDateYmd ? (
+                <div>
+                  <dt>{c.balDueBy}</dt>
+                  <dd>{formatDay(dueDateYmd, locale)}</dd>
+                </div>
+              ) : null}
             </dl>
+            {bnplUsed.length > 0 && (
+              <aside className="acct-bnpl" style={{ marginTop: 20 }} aria-label={c.bnplBox.title(joinProviders(bnplUsed, lang))}>
+                <p className="acct-bnpl__title">{c.bnplBox.title(joinProviders(bnplUsed, lang))}</p>
+                <p className="acct-bnpl__body">{c.bnplBox.body(joinProviders(bnplUsed, lang))}</p>
+                <div className="acct-bnpl__links">
+                  {bnplUsed.map((p) => (
+                    <a key={p} className="acct-link" href={BNPL_INFO[p].helpUrl} target="_blank" rel="noopener noreferrer">
+                      {c.bnplBox.help(BNPL_INFO[p].name)}&nbsp;<span aria-hidden>↗</span>
+                    </a>
+                  ))}
+                </div>
+              </aside>
+            )}
+            {paymentHistory.length > 0 && (
+              <div style={{ marginTop: 24 }}>
+                <p className="tq-mono" style={{ margin: "0 0 8px", color: "var(--text-muted)" }}>{c.payHistory}</p>
+                <ul className="acct-panel acct-pays">
+                  {paymentHistory.map((p, i) => {
+                    const via = methodLabel(p, lang);
+                    const metaParts = [via, p.paidAt ? formatDay(texasDay(p.paidAt), locale) : null].filter(Boolean);
+                    return (
+                      <li key={`${p.kind}-${i}`}>
+                        <span className="acct-pays__what">
+                          {p.kind === "deposit" ? c.payKind.deposit : c.payKind.balance}
+                          {metaParts.length > 0 ? <span className="acct-pays__when">{metaParts.join(" · ")}</span> : null}
+                        </span>
+                        <span className="acct-pays__amt">{usd(p.amountCents / 100)}</span>
+                        {p.receiptUrl ? (
+                          <a className="acct-link" href={p.receiptUrl} target="_blank" rel="noopener noreferrer">
+                            {c.receipt}&nbsp;<span aria-hidden>↗</span>
+                          </a>
+                        ) : <span />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             {balLeft > 0 && (
               <div className="tq-pay__cta">
                 {balanceParam === "1" && !balProcessing && (
