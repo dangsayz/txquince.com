@@ -783,6 +783,102 @@ export async function sendDepositLinkEmail(
   }
 }
 
+/**
+ * Operator-triggered "send balance payment link" from /admin/bookings for a
+ * paid booking's remaining balance (full or partial). Bilingual EN/ES.
+ */
+export async function sendBalanceLinkEmail(
+  booking: BookingRecord,
+  checkoutUrl: string,
+  amountCents: number,
+  options: { lang?: "en" | "es"; remainingAfterCents?: number | null } = {},
+): Promise<{ ok: boolean; error?: string }> {
+  const resend = getResend();
+  if (!resend) return { ok: false, error: "resend-not-configured" };
+
+  const lang = options.lang ?? "en";
+  const es = lang === "es";
+  const firstName = booking.name.split(" ")[0] || (es ? "hola" : "there");
+  const dateStr = es
+    ? new Date(`${booking.event_date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-MX", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : formatEventDate(booking.event_date);
+  const amount = (amountCents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: (booking.currency || "usd").toUpperCase(),
+    maximumFractionDigits: amountCents % 100 === 0 ? 0 : 2,
+  });
+  const isFinal = options.remainingAfterCents === 0;
+  const due = await balanceDue(booking, lang);
+
+  const subject = es
+    ? `${firstName}, aquí tienes tu enlace para pagar ${amount} — ${dateStr}`
+    : `${firstName}, here's your ${amount} payment link — ${dateStr}`;
+
+  const text = es
+    ? [
+        `Hola ${firstName},`,
+        "",
+        `Aquí tienes tu enlace seguro para pagar ${amount}${isFinal ? " y liquidar tu saldo" : " hacia tu saldo"} para el ${dateStr}:`,
+        "",
+        checkoutUrl,
+        "",
+        "Al pagar puedes usar Apple Pay, tarjeta, o dividir tu pago con Afterpay, Klarna o Affirm si calificas.",
+        `El saldo completo se paga ${due} antes del evento. Este enlace es válido por 23 horas.`,
+        "",
+        "¡Gracias!",
+        site.brand,
+      ].join("\n")
+    : [
+        `Hi ${firstName},`,
+        "",
+        `Here's your secure link to pay ${amount}${isFinal ? " and finish your balance" : " toward your balance"} for ${dateStr}:`,
+        "",
+        checkoutUrl,
+        "",
+        "At checkout you can pay with Apple Pay, card, or split your payment with Afterpay, Klarna or Affirm if you qualify.",
+        `The full balance is due ${due} before the event. This link stays open for 23 hours.`,
+        "",
+        "Thank you!",
+        site.brand,
+      ].join("\n");
+
+  const bodyHtml = es
+    ? `
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Aquí tienes tu enlace seguro para pagar <strong style="color:${INK}">${esc(amount)}</strong>${isFinal ? " y liquidar tu saldo" : " hacia tu saldo"} para el <strong style="color:${INK}">${esc(dateStr)}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Al pagar puedes usar <strong style="color:${INK}">Apple Pay, tarjeta, o dividir tu pago con Afterpay, Klarna o Affirm</strong> si calificas.</p>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#8c7d69">El saldo completo se paga ${esc(due)} antes del evento. Este enlace es válido por 23 horas.</p>`
+    : `
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">Here&apos;s your secure link to pay <strong style="color:${INK}">${esc(amount)}</strong>${isFinal ? " and finish your balance" : " toward your balance"} for <strong style="color:${INK}">${esc(dateStr)}</strong>.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#56504a">At checkout you can pay with <strong style="color:${INK}">Apple Pay, card, or split your payment with Afterpay, Klarna or Affirm</strong> if you qualify.</p>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#8c7d69">The full balance is due ${esc(due)} before the event. This link stays open for 23 hours.</p>`;
+
+  try {
+    const { error } = await resend.emails.send({
+      from: FROM,
+      to: booking.email,
+      replyTo: process.env.OPERATOR_NOTIFY_EMAIL || undefined,
+      subject,
+      text,
+      html: followupHtml({
+        firstName,
+        bodyHtml,
+        ctaUrl: checkoutUrl,
+        ctaLabel: es ? `Pagar ${amount}` : `Pay ${amount}`,
+      }),
+    });
+    if (error) return { ok: false, error: String(error.message ?? error) };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
 /** Post-event review request with the mom's own one-time /review link; called only by the authenticated cron. */
 export async function sendReviewRequestEmail(
   booking: BookingRecord,
