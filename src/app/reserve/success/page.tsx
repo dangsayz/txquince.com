@@ -29,6 +29,7 @@ export default async function ReserveSuccessPage({
   let depositLabel: string | null = null;
   let paid = false;
   let checkoutFound = false;
+  let isBalance = false;
   let bnplProvider: BnplProvider | null = null;
   let receiptUrl: string | null = null;
 
@@ -37,6 +38,7 @@ export default async function ReserveSuccessPage({
       const session = await retrieveStripeCheckoutSession(session_id);
       checkoutFound = true;
       paid = session.payment_status === "paid";
+      isBalance = session.metadata?.flow === "balance";
       if (session.amount_total != null) {
         depositLabel = formatMoney(session.amount_total, session.currency ?? "usd");
       }
@@ -52,7 +54,14 @@ export default async function ReserveSuccessPage({
     }
   }
 
-  const confirmation = reservationConfirmation({ paid, checkoutFound, eventDate, depositLabel });
+  const confirmation =
+    isBalance && paid
+      ? {
+          eyebrow: "Payment received",
+          title: "Thank you — payment received.",
+          message: `We received your ${depositLabel ?? "balance"} payment${eventDate ? ` for ${eventDate}` : ""}. A receipt has been emailed to you, and your remaining balance has been updated.`,
+        }
+      : reservationConfirmation({ paid, checkoutFound, eventDate, depositLabel });
   const bnpl = bnplProvider ? BNPL_INFO[bnplProvider] : null;
 
   return (
@@ -67,7 +76,7 @@ export default async function ReserveSuccessPage({
       <p>{confirmation.message}</p>
       {bnpl ? (
         <p style={{ marginTop: 16 }}>
-          <strong>Paid with {bnpl.name}:</strong> TX Quince received your full deposit and your date is locked in. Your split payments, installment due dates, and any billing questions are managed directly by {bnpl.name} (not TX Quince) —{" "}
+          <strong>Paid with {bnpl.name}:</strong> TX Quince received your full payment{isBalance ? "" : " and your date is locked in"}. Your split payments, installment due dates, and any billing questions are managed directly by {bnpl.name} (not TX Quince) —{" "}
           <a href={bnpl.helpUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", textUnderlineOffset: 4 }}>
             {bnpl.name} support ↗
           </a>

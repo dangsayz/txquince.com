@@ -4,9 +4,11 @@ import { BookingActions } from "@/components/admin/BookingActions";
 import { TIER_NAME_EN, type TierId } from "@/lib/commission";
 import { isSignedAgreement } from "@/lib/agreement";
 import { RecordPayment } from "@/components/admin/RecordPayment";
+import { SendBalanceLink, type OpenBalanceLink } from "@/components/admin/SendBalanceLink";
 import { balanceOf, isOffline } from "@/lib/offline-payment";
 import { BookingTidy } from "@/components/admin/BookingTidy";
 import { canArchive, canRemove, isArchived } from "@/lib/booking-tidy";
+import { phoneDigits } from "@/lib/inquiry-time";
 
 /**
  * The Bookings ledger. Each booking reads like a line in a date book:
@@ -80,6 +82,8 @@ function totalCents(b: BookingRow): number | null {
 }
 
 function collectionName(b: BookingRow): string | null {
+  const pkg = b.metadata?.package_name;
+  if (typeof pkg === "string" && pkg.trim()) return pkg.trim();
   const tier = b.metadata?.tier;
   if (typeof tier === "string" && tier in TIER_NAME_EN) return TIER_NAME_EN[tier as TierId];
   return b.collection ? COLLECTION_LABEL[b.collection] ?? b.collection : null;
@@ -137,10 +141,26 @@ function Ledger({ b, closed, later }: { b: BookingRow; closed: boolean; later: n
   );
 }
 
-function BookingRecord({ booking: b, today, closed, ledger }: { booking: BookingRow; today: string; closed: boolean; ledger: LedgerRow[] }) {
+function BookingRecord({
+  booking: b,
+  today,
+  closed,
+  ledger,
+  openLink = null,
+  nowMs = 0,
+}: {
+  booking: BookingRow;
+  today: string;
+  closed: boolean;
+  ledger: LedgerRow[];
+  openLink?: OpenBalanceLink | null;
+  nowMs?: number;
+}) {
   const later = ledger.reduce((n, r) => n + r.amount_cents, 0);
   const balance = balanceOf(b);
+  const leftCents = balance === null ? null : Math.max(0, balance - later);
   const agreement = isSignedAgreement(b.metadata?.agreement) ? b.metadata.agreement : null;
+  const bookingLang: "en" | "es" = agreement?.lang === "es" || b.metadata?.language === "es" ? "es" : "en";
   const pill = statusPill(b.status, Boolean(agreement));
   const parts = dayParts(b.event_date);
   const when = relativeDay(daysBetween(today, b.event_date));
@@ -214,13 +234,25 @@ function BookingRecord({ booking: b, today, closed, ledger }: { booking: Booking
         )}
 
         {b.status === "paid" && !isArchived(b) ? (
-          <RecordPayment
-            bookingId={b.id}
-            name={firstName}
-            today={today}
-            leftCents={balance === null ? null : Math.max(0, balance - later)}
-            recorded={ledger.filter((r) => isOffline(r.method)).map((r) => ({ id: r.id, amountCents: r.amount_cents, method: r.method, paidAt: r.paid_at, note: r.note }))}
-          />
+          <>
+            <SendBalanceLink
+              bookingId={b.id}
+              firstName={firstName}
+              eventDate={b.event_date}
+              phoneDigits={phoneDigits(b.phone)}
+              leftCents={leftCents}
+              defaultLang={bookingLang}
+              openLink={openLink}
+              nowMs={nowMs}
+            />
+            <RecordPayment
+              bookingId={b.id}
+              name={firstName}
+              today={today}
+              leftCents={leftCents}
+              recorded={ledger.filter((r) => isOffline(r.method)).map((r) => ({ id: r.id, amountCents: r.amount_cents, method: r.method, paidAt: r.paid_at, note: r.note }))}
+            />
+          </>
         ) : null}
 
         <BookingActions id={b.id} status={b.status} signed={Boolean(agreement)} />
@@ -285,7 +317,19 @@ function Summary({ bookings, upcoming, today, ledger }: { bookings: BookingRow[]
   );
 }
 
-export function BookingsBoard({ bookings, today, ledger = [] }: { bookings: BookingRow[]; today: string; ledger?: LedgerRow[] }) {
+export function BookingsBoard({
+  bookings,
+  today,
+  ledger = [],
+  openLinks = [],
+  nowMs = 0,
+}: {
+  bookings: BookingRow[];
+  today: string;
+  ledger?: LedgerRow[];
+  openLinks?: OpenBalanceLink[];
+  nowMs?: number;
+}) {
   if (bookings.length === 0) {
     return (
       <div className="st-card st-empty">
@@ -296,6 +340,7 @@ export function BookingsBoard({ bookings, today, ledger = [] }: { bookings: Book
   }
   const { needs, upcoming, past, archived } = splitBookings(bookings, today);
   const live = bookings.filter((b) => !isArchived(b));
+  const openByBooking = new Map(openLinks.map((l) => [l.booking_id, l]));
   const groups = [
     { id: "needs", title: "Needs you", intro: "Check the date, approve, or wait for the deposit. Soonest first.", rows: needs },
     { id: "upcoming", title: "Coming up", intro: "Paid celebrations, soonest first.", rows: upcoming },
@@ -313,7 +358,17 @@ export function BookingsBoard({ bookings, today, ledger = [] }: { bookings: Book
         const closed = g.id === "past" || g.id === "archived";
         const rows = (
           <div className="border-t border-[var(--tq-surface-2)]">
-            {g.rows.map((b) => <BookingRecord key={b.id} booking={b} today={today} closed={closed} ledger={ledger.filter((r) => r.booking_id === b.id)} />)}
+            {g.rows.map((b) => (
+              <BookingRecord
+                key={b.id}
+                booking={b}
+                today={today}
+                closed={closed}
+                ledger={ledger.filter((r) => r.booking_id === b.id)}
+                openLink={openByBooking.get(b.id) ?? null}
+                nowMs={nowMs}
+              />
+            ))}
           </div>
         );
         const heading = (

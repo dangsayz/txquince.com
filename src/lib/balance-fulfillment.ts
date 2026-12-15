@@ -12,7 +12,8 @@ import { Resend } from "resend";
 import { getDb } from "@/lib/db";
 import type { StripeCheckoutSession } from "@/lib/stripe";
 import { isSignedAgreement } from "@/lib/agreement";
-import { balanceCentsFrom, paidCents } from "@/lib/balance";
+import { balanceOf } from "@/lib/offline-payment";
+import { paidCents } from "@/lib/balance";
 import { formatEventDate } from "@/lib/booking";
 import { usd } from "@/lib/commission";
 import { escapeHtml as esc } from "@/lib/html-escape";
@@ -68,7 +69,7 @@ export async function fulfillBalanceSession(session: StripeCheckoutSession): Pro
 
   const { data: b } = await db
     .from("bookings")
-    .select("id, name, email, event_date, metadata")
+    .select("id, name, email, event_date, deposit_amount_cents, metadata")
     .eq("id", row.booking_id)
     .maybeSingle();
   if (!b) return;
@@ -80,10 +81,13 @@ export async function fulfillBalanceSession(session: StripeCheckoutSession): Pro
     .select("status, amount_cents")
     .eq("booking_id", row.booking_id)
     .eq("kind", "balance");
-  const balance = balanceCentsFrom(agreement?.balanceUsd) ?? 0;
+  const balance = balanceOf({
+    deposit_amount_cents: Number(b.deposit_amount_cents) || 0,
+    metadata: meta,
+  });
   const paid = paidCents(all ?? []);
-  const left = Math.max(0, balance - paid);
-  const over = paid - balance;
+  const left = balance !== null ? Math.max(0, balance - paid) : null;
+  const over = balance !== null ? paid - balance : 0;
 
   const date = formatEventDate(b.event_date);
   const amount = usd(row.amount_cents / 100);
@@ -99,7 +103,9 @@ export async function fulfillBalanceSession(session: StripeCheckoutSession): Pro
     `${flags.length ? "⚠️ Check: " : ""}Balance payment ${amount} — ${b.name}, ${date}`,
     [
       `${b.name} paid ${amount} toward the balance for ${date}.`,
-      `Balance paid so far: ${usd(paid / 100)} of ${usd(balance / 100)}. Left: ${usd(left / 100)}.`,
+      balance !== null
+        ? `Balance paid so far: ${usd(paid / 100)} of ${usd(balance / 100)}. Left: ${usd((left ?? 0) / 100)}.`
+        : `Balance payments received so far: ${usd(paid / 100)}.`,
       ...flags,
       `Stripe payment: ${session.payment_intent ?? "—"}`,
       adminUrl,
@@ -107,21 +113,32 @@ export async function fulfillBalanceSession(session: StripeCheckoutSession): Pro
   );
 
   if (amountOk && b.email) {
-    const es = agreement?.lang === "es";
+    const es = agreement?.lang === "es" || meta.language === "es";
+    const statusLine =
+      left === null
+        ? null
+        : left > 0
+          ? es
+            ? `Te queda por pagar: ${usd(left / 100)}.`
+            : `Left to pay: ${usd(left / 100)}.`
+          : es
+            ? "Tu saldo está pagado por completo."
+            : "Your balance is paid in full.";
     await sendClient(
       b.email,
       es ? `Recibimos tu pago de ${amount} — ${site.brand}` : `We got your ${amount} payment — ${site.brand}`,
-      es
+      (es
         ? [
             `Hola ${b.name.split(" ")[0]},`,
             `Recibimos tu pago de ${amount} para el ${date}. ¡Gracias!`,
-            left > 0 ? `Te queda por pagar: ${usd(left / 100)}.` : "Tu saldo está pagado por completo.",
+            statusLine,
           ]
         : [
             `Hi ${b.name.split(" ")[0]},`,
             `We received your ${amount} payment for ${date}. Thank you!`,
-            left > 0 ? `Left to pay: ${usd(left / 100)}.` : "Your balance is paid in full.",
-          ],
+            statusLine,
+          ]
+      ).filter((l): l is string => Boolean(l)),
     );
   }
 }

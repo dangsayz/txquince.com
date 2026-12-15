@@ -101,4 +101,23 @@ describe("fulfillBalanceSession", () => {
     await fulfillBalanceSession(session());
     expect(String(emails[0].text)).toContain("OVERPAID by $250");
   });
+
+  it("inquiry-deposit booking (no signed agreement) computes balance from total_usd - deposit and sends ES receipt", async () => {
+    db.bookings = [
+      {
+        id: BOOKING,
+        name: "Maria G",
+        email: "maria@example.com",
+        event_date: "2027-05-15",
+        deposit_amount_cents: 50000,
+        metadata: { flow: "inquiry-deposit", total_usd: 2000, language: "es" },
+      },
+    ];
+    await fulfillBalanceSession(session({ amount_total: 50000 }));
+    expect(db.booking_payments[0].status).toBe("paid");
+    expect(emails).toHaveLength(2);
+    expect(String(emails[0].text)).not.toContain("OVERPAID");
+    expect(String(emails[0].text)).toContain("Left: $1,000");
+    expect(String(emails[1].text)).toContain("Te queda por pagar: $1,000");
+  });
 });
