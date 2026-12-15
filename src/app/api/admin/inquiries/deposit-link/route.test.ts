@@ -166,6 +166,40 @@ describe("POST /api/admin/inquiries/deposit-link", () => {
     expect(stripeCalls.created[1]).toMatchObject({ amountCents: 70000 });
   });
 
+  it("expires and replaces a legacy open link that was created before address collection was enabled", async () => {
+    const db = createD1Client(async () => raw);
+    const { data: inq } = await db
+      .from("inquiries")
+      .insert({ name: "Rosa M", email: "rosa@example.com", event_date: "2027-12-18", status: "new" })
+      .select("id")
+      .single();
+
+    const expiresAt = new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString();
+    await db.from("bookings").insert({
+      name: "Rosa M",
+      email: "rosa@example.com",
+      event_date: "2027-12-18",
+      package: "photo",
+      status: "pending_payment",
+      deposit_amount_cents: 40000,
+      currency: "usd",
+      expires_at: expiresAt,
+      stripe_checkout_session_id: "cs_legacy_no_addr",
+      metadata: {
+        inquiry_id: inq.id,
+        checkout: { id: "cs_legacy_no_addr", url: "https://checkout.stripe.com/c/pay/cs_legacy_no_addr", expiresAt },
+      },
+    });
+
+    const res = await POST(
+      req({ id: inq.id, eventDate: "2027-12-18", depositUsd: 400, totalUsd: 1500, lang: "en", sendEmail: false }),
+    );
+    expect(res.status).toBe(200);
+    expect(stripeCalls.expired).toEqual(["cs_legacy_no_addr"]);
+    expect(stripeCalls.created).toHaveLength(1);
+    expect(((await res.json()) as { url: string }).url).toBe("https://checkout.stripe.com/c/pay/cs_live_1");
+  });
+
   it("refuses already-paid inquiries, unsubscribed email sends, and unauthenticated callers", async () => {
     const db = createD1Client(async () => raw);
     const { data: inq } = await db
